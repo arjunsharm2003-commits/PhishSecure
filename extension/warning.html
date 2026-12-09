@@ -1,0 +1,64 @@
+<!doctype html>
+<!--
+  warning.html — the full-screen block page. background.js sends a tab here when the
+  engine says a website is "dangerous". The blocked URL is in the query string:
+      warning.html?url=<the blocked address, URL-encoded>
+  All text below that comes from the engine or the URL is filled in by warning.js
+  with textContent (never innerHTML), so a malicious URL can't inject HTML.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dangerous website blocked · PhishSecure</title>
+    <link rel="icon" href="icons/icon32.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="warning-page">
+    <main class="card" aria-labelledby="title">
+      <h1 id="title">PhishSecure stopped a dangerous website</h1>
+      <p class="hi title-hi" lang="hi">PhishSecure ने एक खतरनाक वेबसाइट को रोका</p>
+
+      <p class="muted">You were going to:</p>
+      <p id="blocked-url" class="mono blocked-url"></p>
+
+      <div class="verdict-row">
+        <!-- Score dial: grey track + coloured fill, both 270° arcs (warning.js sets the fill length). -->
+        <div class="dial" role="img" id="dial" aria-label="Risk score">
+          <svg viewBox="0 0 140 140" aria-hidden="true">
+            <circle class="dial-track" cx="70" cy="70" r="56" fill="none" stroke-width="12"
+              stroke-linecap="round" transform="rotate(135 70 70)" />
+            <circle id="dial-fill" class="dial-fill" cx="70" cy="70" r="56" fill="none"
+              stroke-width="12" stroke-linecap="round" transform="rotate(135 70 70)" />
+          </svg>
+          <div class="dial-number">
+            <strong id="score">…</strong>
+            <span class="muted">risk / 100</span>
+          </div>
+        </div>
+        <div>
+          <div id="chip-holder"></div>
+          <div class="explanation" id="explanation">
+            <p class="en" id="explanation-en">Checking… please wait.</p>
+            <p class="hi" lang="hi" id="explanation-hi">जाँच हो रही है… कृपया रुकें।</p>
+          </div>
+        </div>
+      </div>
+
+      <h2>Why we blocked it</h2>
+      <p class="hi" lang="hi">हमने इसे क्यों रोका</p>
+      <div id="reasons-holder"></div>
+
+      <div class="actions">
+        <!-- The big, safe choice is a button and gets keyboard focus first. -->
+        <button id="go-back" class="primary" type="button" autofocus>
+          Go back to safety · सुरक्षित वापस जाएँ
+        </button>
+        <!-- The risky choice is deliberately a small text link, never a button. -->
+        <a id="proceed" class="proceed-link" href="#">Proceed anyway (not recommended)</a>
+      </div>
+    </main>
+    <script src="shared.js"></script>
+    <script src="warning.js"></script>
+  </body>
+</html>

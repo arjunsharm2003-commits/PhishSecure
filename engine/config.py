@@ -28,6 +28,11 @@ API_PORT = 8000
 ALLOWED_HOSTS = {f"127.0.0.1:{API_PORT}", f"localhost:{API_PORT}"}  # DNS-rebinding defence
 TOKEN_HEADER = "X-PhishSecure-Token"
 
+# The Chrome extension's ID. Chrome derives it from the public "key" in
+# extension/manifest.json (SHA-256 of the key, first 32 hex digits, 0-f mapped to a-p),
+# so it is the same on every PC. tests/test_extension.py re-computes it to prove it matches.
+EXTENSION_ID = "labojjnhjagomhppbjblnjejdgphhagi"
+
 
 def data_dir() -> Path:
     """Folder for runtime data: %LOCALAPPDATA%\\PhishSecure (tests override it)."""
@@ -88,9 +93,16 @@ def _load_app_config(path_text: str) -> dict:
             config = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             config = {}  # corrupt file: start again with a fresh token
+    changed = False
     if not config.get("api_token"):
         config["api_token"] = secrets.token_hex(32)  # 32 random bytes = 64 hex characters
-        config.setdefault("extension_id", "")  # filled in during Phase 5 (extension pairing)
+        changed = True
+    if not config.get("extension_id"):
+        # Our fixed extension ID (see EXTENSION_ID). Installs from Phase 1-4 have "" here,
+        # which would block every browser origin, so it is filled in once.
+        config["extension_id"] = EXTENSION_ID
+        changed = True
+    if changed:
         path.write_text(json.dumps(config, indent=2), encoding="utf-8")
     return config
 
@@ -129,7 +141,7 @@ def save_app_setting(key: str, value) -> None:
 
 
 def quarantine_dir() -> Path:
-    """%LOCALAPPDATA%\PhishSecure\quarantine: where dangerous files are moved."""
+    r"""%LOCALAPPDATA%\PhishSecure\quarantine: where dangerous files are moved."""
     folder = data_dir() / "quarantine"
     folder.mkdir(parents=True, exist_ok=True)
     return folder

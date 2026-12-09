@@ -1,0 +1,354 @@
+/*
+ * styles.css — shared by popup.html and warning.html.
+ * Colours, sizes and fonts come from docs/design-system.md. Only system fonts
+ * (Segoe UI, Nirmala UI for Hindi, Cascadia Mono): MV3 extensions must not load
+ * anything remote, and the extension must work offline.
+ */
+
+:root {
+  --navy: #0a2540;
+  --sky: #8fd3ff;
+  --ink: #14202e;
+  --paper: #ffffff;
+  --muted: #4a5b6d;
+  --danger: #e0245e;
+  --danger-bg: #fff0f4;
+  --warn: #d99100;
+  --warn-bg: #fff8e6;
+  --safe: #1a9e6a;
+  --safe-bg: #eefbf4;
+  --offline: #8a97a6;
+  --line: #dde3ea;
+
+  --font-body: "Segoe UI", system-ui, sans-serif;
+  --font-heading: "Segoe UI Semibold", "Segoe UI", system-ui, sans-serif;
+  --font-hindi: "Nirmala UI", "Noto Sans Devanagari", sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+h1,
+h2 {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+/* Hindi always sits under the English line, in Nirmala UI. */
+.hi {
+  font-family: var(--font-hindi);
+  color: var(--muted);
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere; /* long URLs wrap instead of overflowing */
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* --- Verdict chip: colour + word, never colour alone --------------------- */
+.chip {
+  display: inline-block;
+  padding: 2px 12px;
+  border-radius: 999px;
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* --- Reasons: points on the left, text on the right ---------------------- */
+.reasons {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.reason {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.points {
+  flex: 0 0 40px;
+  text-align: right;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.points-bad {
+  color: var(--danger);
+}
+
+.points-good {
+  color: var(--safe);
+}
+
+.reason-text .en {
+  font-size: 13px;
+}
+
+.reason-text .hi {
+  font-size: 13px;
+}
+
+/* --- Buttons and inputs --------------------------------------------------- */
+button {
+  font-family: var(--font-body);
+  font-size: 15px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--navy);
+  color: var(--paper);
+  border: 2px solid var(--navy);
+}
+
+.secondary {
+  background: transparent;
+  color: var(--navy);
+  border: 2px solid var(--navy);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+textarea,
+input {
+  width: 100%;
+  font-family: var(--font-body);
+  font-size: 15px;
+  padding: 8px;
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  color: var(--ink);
+}
+
+/* Visible keyboard focus everywhere (2 px Sky ring). */
+:focus-visible {
+  outline: 2px solid var(--sky);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--navy);
+}
+
+/* =========================================================================
+ * Popup (360 px wide)
+ * ========================================================================= */
+.popup {
+  width: 360px;
+  padding: 16px;
+}
+
+.popup header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.popup header h1 {
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.section {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.section h2 {
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.section .row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.banner-offline {
+  background: #f1f3f5;
+  border-color: var(--offline);
+}
+
+.site-host {
+  margin: 4px 0 8px;
+}
+
+.status-line {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+details summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* =========================================================================
+ * Warning page: a centred card on a full-viewport tinted background
+ * ========================================================================= */
+.warning-page {
+  background: var(--danger-bg);
+  min-height: 100vh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 32px 16px;
+}
+
+.card {
+  background: var(--paper);
+  border-radius: 10px;
+  border-top: 6px solid var(--danger);
+  max-width: 640px;
+  width: 100%;
+  padding: 32px;
+  box-shadow: 0 4px 24px rgba(10, 37, 64, 0.12);
+}
+
+.card h1 {
+  font-size: 28px;
+  line-height: 1.25;
+  color: var(--danger);
+}
+
+.card .title-hi {
+  font-size: 18px;
+  margin-bottom: 16px;
+}
+
+.blocked-url {
+  background: #f6f8fa;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 8px 0 24px;
+}
+
+.verdict-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+/* Score dial: an SVG 270° arc; the number sits in the middle. */
+.dial {
+  position: relative;
+  width: 140px;
+  height: 140px;
+  flex: 0 0 140px;
+}
+
+.dial svg {
+  width: 140px;
+  height: 140px;
+}
+
+.dial-track {
+  stroke: var(--line);
+}
+
+.dial-fill {
+  stroke: var(--danger);
+}
+
+.dial-number {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.dial-number strong {
+  font-family: var(--font-heading);
+  font-size: 28px;
+  line-height: 1;
+}
+
+.explanation .en {
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.explanation .hi {
+  font-size: 15px;
+}
+
+.card h2 {
+  font-size: 18px;
+  margin: 24px 0 4px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 32px;
+}
+
+.actions .primary {
+  font-size: 18px;
+  min-height: 48px;
+  padding: 0 24px;
+}
+
+.proceed-link {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+@media (max-width: 520px) {
+  .card {
+    padding: 20px;
+  }
+  .verdict-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

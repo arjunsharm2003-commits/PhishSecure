@@ -18,3 +18,5 @@ quarantine/
 .vscode/
 .idea/
 .claude/settings.local.json
+# signing keys (the extension private key lives in %LOCALAPPDATA%\PhishSecure)
+*.pem

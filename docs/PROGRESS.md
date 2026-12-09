@@ -61,9 +61,28 @@ Notes
 - Not in Phase 4: VirusTotal upload (needs consent gate), `/scan-file`, start-with-Windows, whole-PC switch / Pause (Phase 7).
 
 ## Phase 5: Chrome extension
-- [ ] Navigation hook (`background.js`) + warning page
-- [ ] Popup with verdict badge and engine status
-- [ ] Pairing token + fixed extension ID (`"key"`), set `extension_id` in config
+- [x] Fix: History / Message check reason text wraps at the card's real width (was a fixed 600 px, cut off long Hindi lines); Settings tab now scrolls
+- [x] `extension/manifest.json`: MV3, fixed `"key"` → ID `labojjnhjagomhppbjblnjejdgphhagi`, permissions exactly as in `docs/tech-stack.md`, strict CSP (`script-src 'self'`)
+- [x] `config.EXTENSION_ID`; `config.json` gets it filled in when `extension_id` is empty (Phase 1-4 installs had ""). Origin/Host/token checks unchanged
+- [x] `GET /pair-check` (token required, returns `{"paired": true}`) for the extension's Pair button
+- [x] Navigation hook (`background.js`): `webNavigation.onBeforeNavigate` (main frame) → `POST /scan`; `onCommitted` + `tabs.onUpdated` catch redirects; stale answers ignored; dangerous → tab sent to `warning.html`
+- [x] Badges per tab: SAFE (green) / WARN (yellow) / STOP (red) / OFF (grey, engine offline) / PAIR (grey) / … (checking); tooltip has the verdict word in English + Hindi and the score
+- [x] Engine offline / timeout / error = grey badge, never blocks. Timeouts: health 2 s, scan 8 s, message 10 s
+- [x] Warning page: 270° score dial, verdict chip, English + Hindi explanation, all reasons, "Go back to safety" (New Tab) and a small "Proceed anyway" link with confirm → host bypassed until Chrome closes (`chrome.storage.session`)
+- [x] Popup (360 px): engine status, pairing box, current site verdict + top 3 reasons (updates live via `storage.onChanged`), message checker (`POST /check-message`), Unpair
+- [x] No state in service-worker globals: token in `storage.local`, per-tab verdicts + bypass list in `storage.session`. Only `background.js` talks to the engine. All text via `textContent`
+- [x] Settings tab: "Browser extension (pairing)" section with masked token, Show / Copy token, allowed extension ID
+- [x] Extension icons from the tray drawing (`python -m tools.make_extension_icons`)
+- [x] `tests/test_extension.py`: ID matches the key, permissions, no innerHTML/eval/remote URLs in extension code, our origin accepted + CORS, `/pair-check`, old config upgraded. Tests (`python -m pytest -q`, 123 pass) and lint (`python -m ruff`) pass
+- [ ] Founder loaded the extension unpacked and paired it
+- [ ] Founder tested `https://sbi.bank.in` (SAFE), `http://sbi-kyc-update.in/login` (blocked), `https://example.com/redirect?url=http://free-gift.top/claim` (WARN)
+
+Notes
+- Restart `python -m engine` after pulling Phase 5: the running app loaded the old `config.json` (empty `extension_id`) and has no `/pair-check`.
+- The extension private key is in `%LOCALAPPDATA%\PhishSecure\extension_private_key.pem` (not in git, `*.pem` ignored). Unpacked loading doesn't need it; it is only needed to pack a `.crx` with the same ID.
+- MV3 can't pause a page load, so the check races the page: a cached verdict wins easily; a first-time check (DNS, RDAP) can take 1-3 s, so a dangerous page may flash before the warning page replaces it.
+- Every http/https navigation is sent to the local engine (127.0.0.1 only); what the engine sends outside is unchanged (domain to DNS / Safe Browsing / RDAP). Non-safe sites appear in the app's History.
+- `scripting` permission is declared now (tech-stack list) but only used from Phase 7 (`content.js`).
 
 ## Phase 6: Email check (Layer 7)
 - [ ] Paste headers / open `.eml` in the app

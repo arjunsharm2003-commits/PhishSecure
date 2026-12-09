@@ -165,7 +165,35 @@ class AppWindow:
         card.grid_columnconfigure(1, weight=1)
         return card
 
+    def _wrap_to_card(self, card, labels: list, right_margin: int) -> None:
+        """Make long labels wrap at the card's real width instead of a fixed number.
+
+        A fixed wraplength (we used 600) is wider than the card on a small window or on a
+        high-DPI screen, so long Hindi lines were cut off at the right edge. Instead, every
+        time the card changes size (<Configure>), each label gets
+            wraplength = card width - where the label starts (its x) - right_margin.
+        We measure x instead of guessing it, because column 0 is as wide as the verdict
+        chip, so the text starts further right than the "+60" alone would suggest.
+
+        event.width and winfo_x() are real screen pixels, but CustomTkinter multiplies
+        wraplength by the Windows display scaling (e.g. 1.25 at 125%), so we divide by it.
+        """
+
+        def rewrap() -> None:
+            if not card.winfo_exists():  # the card was destroyed (list refreshed)
+                return
+            scaling = card._get_widget_scaling()  # 1.0, 1.25, 1.5 ...
+            for label in labels:
+                free_pixels = card.winfo_width() - label.winfo_x()
+                width = max(int(free_pixels / scaling) - right_margin, 150)
+                if label.cget("wraplength") != width:  # avoid needless re-layouts
+                    label.configure(wraplength=width)
+
+        # after_idle: measure once Tk has finished placing the widgets, so x is final.
+        card.bind("<Configure>", lambda event: card.after_idle(rewrap), add="+")
+
     def _reason_lines(self, card, reasons: list[dict], row: int, limit: int = 2) -> None:
+        text_labels = []
         for reason in reasons[:limit]:
             points = reason["points"]
             ctk.CTkLabel(
@@ -176,25 +204,30 @@ class AppWindow:
                 width=40,
                 anchor="e",
             ).grid(row=row, column=0, sticky="ne", padx=(12, 8))
-            ctk.CTkLabel(
+            english = ctk.CTkLabel(
                 card,
                 text=reason["text_en"],
                 font=FONT_LABEL,
                 text_color=PAPER,
                 anchor="w",
                 justify="left",
-                wraplength=600,
-            ).grid(row=row, column=1, columnspan=2, sticky="w", padx=(0, 12))
-            ctk.CTkLabel(
+                wraplength=500,  # starting value; _wrap_to_card sets the real one
+            )
+            english.grid(row=row, column=1, columnspan=2, sticky="w", padx=(0, 12))
+            hindi = ctk.CTkLabel(
                 card,
                 text=reason["text_hi"],
                 font=FONT_HINDI_SMALL,
                 text_color=MUTED_ON_NAVY,
                 anchor="w",
                 justify="left",
-                wraplength=600,
-            ).grid(row=row + 1, column=1, columnspan=2, sticky="w", padx=(0, 12), pady=(0, 6))
+                wraplength=500,
+            )
+            hindi.grid(row=row + 1, column=1, columnspan=2, sticky="w", padx=(0, 12), pady=(0, 6))
+            text_labels += [english, hindi]
             row += 2
+        # Right of the text: 12 px padding plus a little spare.
+        self._wrap_to_card(card, text_labels, right_margin=20)
 
     def _empty(self, parent, text_en: str, text_hi: str) -> None:
         ctk.CTkLabel(parent, text=text_en, font=FONT_BODY, text_color=PAPER).pack(pady=(40, 4))
@@ -417,29 +450,39 @@ class AppWindow:
             row=0, column=0, columnspan=2, padx=12, pady=(10, 6), sticky="w"
         )
         explanation = result["explanation"]
-        ctk.CTkLabel(
+        explanation_en = ctk.CTkLabel(
             card,
             text=explanation["en"],
             font=FONT_BODY,
             text_color=PAPER,
             anchor="w",
             justify="left",
-            wraplength=620,
-        ).grid(row=1, column=0, columnspan=3, sticky="w", padx=12)
-        ctk.CTkLabel(
+            wraplength=500,
+        )
+        explanation_en.grid(row=1, column=0, columnspan=3, sticky="w", padx=12)
+        explanation_hi = ctk.CTkLabel(
             card,
             text=explanation["hi"],
             font=FONT_HINDI,
             text_color=MUTED_ON_NAVY,
             anchor="w",
             justify="left",
-            wraplength=620,
-        ).grid(row=2, column=0, columnspan=3, sticky="w", padx=12, pady=(0, 8))
+            wraplength=500,
+        )
+        explanation_hi.grid(row=2, column=0, columnspan=3, sticky="w", padx=12, pady=(0, 8))
+        self._wrap_to_card(card, [explanation_en, explanation_hi], right_margin=20)
         self._reason_lines(card, result["reasons"], row=3, limit=8)
 
     # --- Settings ------------------------------------------------------------
     def _build_settings(self, page) -> None:
         self._title(page, "Settings", "सेटिंग्स")
+        # Settings is taller than the window, so everything below the title goes into a
+        # scrollable area. (`page` now means that area for the rest of this method.)
+        page.grid_rowconfigure(2, weight=1)
+        body = ctk.CTkScrollableFrame(page, fg_color=NAVY)
+        body.grid(row=2, column=0, sticky="nsew")
+        body.grid_columnconfigure(0, weight=1)
+        page = body
         self._section(page, 2, "Watched folders")
         ctk.CTkLabel(
             page,
@@ -510,7 +553,9 @@ class AppWindow:
             justify="left",
         ).grid(row=9, column=0, sticky="w", pady=(4, 0))
 
-        self._section(page, 10, "Protect my whole PC")
+        self._build_pairing(page, first_row=10)
+
+        self._section(page, 14, "Protect my whole PC")
         switch = ctk.CTkSwitch(
             page,
             text="Use Cloudflare 1.1.1.2 for every app (coming in Phase 7)",
@@ -518,7 +563,93 @@ class AppWindow:
             text_color=MUTED_ON_NAVY,
         )
         switch.configure(state="disabled")
-        switch.grid(row=11, column=0, sticky="w")
+        switch.grid(row=15, column=0, sticky="w")
+
+    # --- Pairing with the Chrome extension -------------------------------------
+    def _build_pairing(self, page, first_row: int) -> None:
+        """Shows the pairing token so the user can copy it into the extension popup.
+
+        The token is the secret the extension must send with every request
+        (X-PhishSecure-Token). It is hidden by default (dots) so it is not visible over
+        someone's shoulder; "Show" reveals it, "Copy token" puts it on the clipboard.
+        """
+        self._section(page, first_row, "Browser extension (pairing)")
+        ctk.CTkLabel(
+            page,
+            text="1. Click 'Copy token'.  2. Open the PhishSecure extension in Chrome.  "
+            "3. Paste the token and click Pair.\n"
+            "टोकन कॉपी करें, Chrome में PhishSecure एक्सटेंशन खोलें, टोकन पेस्ट करें और Pair दबाएँ।",
+            font=FONT_HINDI_SMALL,
+            text_color=PAPER,
+            justify="left",
+            anchor="w",
+        ).grid(row=first_row + 1, column=0, sticky="w")
+
+        token_row = ctk.CTkFrame(page, fg_color="transparent")
+        token_row.grid(row=first_row + 2, column=0, sticky="ew", pady=6)
+        token_row.grid_columnconfigure(0, weight=1)
+        self._token_shown = False
+        self._token_label = ctk.CTkLabel(
+            token_row, text="", font=FONT_MONO, text_color=PAPER, anchor="w"
+        )
+        self._token_label.grid(row=0, column=0, sticky="ew")
+        self._token_button = ctk.CTkButton(
+            token_row,
+            text="Show",
+            width=80,
+            height=36,
+            font=FONT_LABEL,
+            fg_color="transparent",
+            border_width=2,
+            border_color=SKY,
+            text_color=SKY,
+            hover_color=NAVY_2,
+            command=self._toggle_token,
+        )
+        self._token_button.grid(row=0, column=1, padx=6)
+        ctk.CTkButton(
+            token_row,
+            text="Copy token",
+            width=110,
+            height=36,
+            font=FONT_LABEL,
+            fg_color=SKY,
+            text_color=NAVY,
+            hover_color="#B5E2FF",
+            command=self._copy_token,
+        ).grid(row=0, column=2)
+        self._show_token_text()
+        ctk.CTkLabel(
+            page,
+            text=f"Allowed extension ID: {config.EXTENSION_ID}",
+            font=FONT_LABEL,
+            text_color=MUTED_ON_NAVY,
+            anchor="w",
+        ).grid(row=first_row + 3, column=0, sticky="w")
+
+    def _show_token_text(self) -> None:
+        token = config.api_token()
+        if self._token_shown:
+            text = token
+        else:
+            text = token[:4] + "•" * 20  # only the first 4 characters, as a hint
+        self._token_label.configure(text=text)
+
+    def _toggle_token(self) -> None:
+        self._token_shown = not self._token_shown
+        self._token_button.configure(text="Hide" if self._token_shown else "Show")
+        self._show_token_text()
+
+    def _copy_token(self) -> None:
+        """Put the token on the Windows clipboard (Tk's clipboard is the system one)."""
+        self.root.clipboard_clear()
+        self.root.clipboard_append(config.api_token())
+        messagebox.showinfo(
+            "PhishSecure",
+            "Token copied. Paste it into the PhishSecure extension and click Pair.\n\n"
+            "टोकन कॉपी हो गया। इसे एक्सटेंशन में पेस्ट करें और Pair दबाएँ।",
+            parent=self.root,
+        )
 
     def _section(self, page, row: int, text: str) -> None:
         ctk.CTkLabel(page, text=text, font=FONT_BODY, text_color=SKY, anchor="w").grid(

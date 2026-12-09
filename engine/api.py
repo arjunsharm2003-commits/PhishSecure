@@ -4,7 +4,8 @@ Any web page can try fetch("http://127.0.0.1:8000/..."), so every request is che
   1. Host header must be 127.0.0.1:8000 or localhost:8000 (stops DNS-rebinding attacks).
   2. If an Origin header is sent, it must be our extension's origin (websites always
      send Origin on cross-site POSTs, so they are rejected here).
-  3. /scan and /check-message need the secret X-PhishSecure-Token header (the pairing token).
+  3. /scan, /check-message and /pair-check need the secret X-PhishSecure-Token header
+     (the pairing token, which the user copies from the app's Settings tab into the extension).
 """
 
 import hmac
@@ -148,6 +149,13 @@ def health() -> dict:
             "virustotal": settings.virustotal_enabled,
         },
     }
+
+
+@app.get("/pair-check", dependencies=[Depends(require_token)])
+def pair_check() -> dict:
+    """Used by the extension's Pair button: 200 means the pasted token is right,
+    401 (from require_token) means it is wrong. Checks nothing else and stores nothing."""
+    return {"paired": True}
 
 
 @app.post("/scan", response_model=ScanResponse, dependencies=[Depends(require_token)])

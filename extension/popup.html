@@ -1,0 +1,88 @@
+<!doctype html>
+<!--
+  popup.html — opens when the user clicks the PhishSecure toolbar icon.
+  Sections (popup.js shows/hides them):
+    - header:        engine status (Online / Offline)
+    - offline:       grey "engine offline" message (browsing is never blocked)
+    - pair:          paste the token from the app's Settings tab
+    - site:          the verdict for the current tab
+    - message:       "Check a message" box (SMS / WhatsApp text)
+    - pairing info:  unpair
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>PhishSecure</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="popup">
+    <header>
+      <h1><img src="icons/icon32.png" width="24" height="24" alt="" /> PhishSecure</h1>
+      <span id="engine-chip" class="chip" style="background-color: #8a97a6">Checking…</span>
+    </header>
+
+    <!-- Engine offline -->
+    <section id="offline" class="section banner-offline hidden" aria-live="polite">
+      <h2>The PhishSecure app is not running</h2>
+      <p class="hi" lang="hi">PhishSecure ऐप बंद है</p>
+      <p class="muted">
+        Start PhishSecure on your PC to check websites. Until then nothing is blocked.
+      </p>
+      <p class="hi muted" lang="hi">
+        वेबसाइट जाँचने के लिए अपने PC पर PhishSecure शुरू करें। तब तक कुछ भी रोका नहीं जाएगा।
+      </p>
+    </section>
+
+    <!-- Pairing -->
+    <section id="pair" class="section hidden">
+      <h2>Pair with the PhishSecure app</h2>
+      <p class="hi" lang="hi">PhishSecure ऐप से जोड़ें</p>
+      <p class="muted">
+        In the app, open Settings → Browser extension → Copy token. Paste it here.
+      </p>
+      <p class="hi muted" lang="hi">ऐप में Settings खोलें, टोकन कॉपी करें और यहाँ पेस्ट करें।</p>
+      <label for="token-input" class="muted">Pairing token</label>
+      <input id="token-input" type="password" autocomplete="off" spellcheck="false" maxlength="128" />
+      <div class="row">
+        <button id="pair-button" class="primary" type="button">Pair</button>
+      </div>
+      <p id="pair-status" class="status-line" aria-live="polite"></p>
+    </section>
+
+    <!-- Current website -->
+    <section id="site" class="section hidden" aria-live="polite">
+      <h2>This website</h2>
+      <p id="site-host" class="mono site-host"></p>
+      <div id="site-chip"></div>
+      <p id="site-en" class="status-line"></p>
+      <p id="site-hi" class="hi status-line" lang="hi"></p>
+      <div id="site-reasons"></div>
+    </section>
+
+    <!-- Message checker -->
+    <section id="message" class="section hidden">
+      <h2>Check a message</h2>
+      <p class="hi" lang="hi">SMS या WhatsApp मैसेज जाँचें</p>
+      <label for="message-input" class="muted">Paste the message</label>
+      <textarea id="message-input" rows="4" maxlength="5000"></textarea>
+      <div class="row">
+        <button id="message-button" class="primary" type="button">Check message</button>
+      </div>
+      <p id="message-status" class="status-line muted" aria-live="polite">
+        Checked on this PC by the PhishSecure app. Not saved.
+      </p>
+      <div id="message-result"></div>
+    </section>
+
+    <details id="pairing-info" class="hidden">
+      <summary>Pairing</summary>
+      <p class="muted">This extension is paired with the PhishSecure app on this PC.</p>
+      <div class="row">
+        <button id="unpair-button" class="secondary" type="button">Unpair</button>
+      </div>
+    </details>
+
+    <script src="shared.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
