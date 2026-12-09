@@ -39,10 +39,26 @@ Notes
 - [ ] Founder tested the 3 demo messages from PowerShell
 
 ## Phase 4: Desktop app
-- [ ] Tray app (pystray) + CustomTkinter window (History, Quarantine, Email, Message, Settings)
-- [ ] Download guard (Layer 6): watchdog, hashing, file checks, VirusTotal lookup
-- [ ] Quarantine with restore/delete
-- [ ] Notifications (plyer)
+- [x] `python -m engine` = Tk window (main thread) + pystray tray (`run_detached`) + uvicorn on a background thread (`engine/app.py`). Other threads update the UI only via `ui_call()` = `root.after(0, ...)`. Quit (tray) / Ctrl+C stops watcher → hashers → VirusTotal worker → API → tray → Tk, in that order
+- [x] Port check: if 127.0.0.1:8000 is taken, an English + Hindi error dialog explains it and the app exits (plus a backstop if uvicorn fails later)
+- [x] Window (`engine/ui/window.py`): History, Quarantine (Restore / Delete with confirmation), Email check (placeholder until Phase 6), Message check (runs `check_message` on a worker thread), Settings (watched folders, extra folder editable live, service status, greyed whole-PC switch)
+- [x] Download guard (Layer 6, `engine/download_guard/`): watchdog + 2 s quiet timer per file (no polling), 2 hasher threads at below-normal priority, file policy from `docs/tech-stack.md` (ignore temp/0-byte, name tricks, magic bytes, Mark-of-the-Web → Layers 1-4, Authenticode via fixed PowerShell command with the path in an env var, SHA-256 in 1 MB pieces, > 5 GB rules incl. zip limits)
+- [x] VirusTotal hash lookups only (no upload code), 4/min queue worker, SQLite cache (24 h found / 1 h not found); failures = unknown
+- [x] File points in `engine/scoring.py` (founder-approved): double extension +50, type mismatch +40, right-to-left name +60, unsigned +10, bad signature +40, > 5 GB program +30, VirusTotal ≥ 3 engines +100 / 1-2 engines +40, download page = its own URL score. `com` added to the VirusTotal type list
+- [x] Quarantine: `%LOCALAPPDATA%\PhishSecure\quarantine\<sha256>.quarantined`, read-only, SQLite row; Restore marks the hash trusted so it is not caught again
+- [x] Notifications (plyer) for suspicious / dangerous files, English + Hindi
+- [x] History: every checked file; websites and messages only when not safe; message text never stored; max 1,000 rows
+- [x] Watched: Downloads (Windows known-folder API) + extra folder (default `C:\PhishSecureDemo`, created if missing)
+- [x] Tests (`python -m pytest -q`, 115 pass) and lint (`python -m ruff`) pass; app smoke-tested (API /health 200, fake `test.pdf.exe` quarantined at 90, clean shutdown, second launch shows the port error)
+- [ ] Founder tested (a) notepad copy as `invoice.pdf.exe` in Downloads
+- [ ] Founder tested (b) EICAR in `C:\PhishSecureDemo` via VirusTotal
+
+Notes
+- Stop the standalone `uvicorn` window before `python -m engine`; both want port 8000.
+- `python -m engine --tray` starts hidden in the tray (for start-with-Windows later). Without it the window opens on start.
+- Windows Defender deletes EICAR on sight: add exclusions for `C:\PhishSecureDemo` and `%LOCALAPPDATA%\PhishSecure\quarantine` only while testing, then remove them.
+- A copied (not downloaded) file has no Mark-of-the-Web, so no source-page check for it.
+- Not in Phase 4: VirusTotal upload (needs consent gate), `/scan-file`, start-with-Windows, whole-PC switch / Pause (Phase 7).
 
 ## Phase 5: Chrome extension
 - [ ] Navigation hook (`background.js`) + warning page

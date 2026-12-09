@@ -13,7 +13,9 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from engine import config  # noqa: E402
+from engine.download_guard import filechecks  # noqa: E402
 from engine.layers import intel, ml_model  # noqa: E402
+from engine.ui import notify  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -29,6 +31,10 @@ def offline_and_isolated(tmp_path, monkeypatch):
     # No ML model by default, so rule tests don't depend on a trained file.
     # tests/test_ml_model.py swaps in a fake (or the real) model where needed.
     monkeypatch.setattr(ml_model, "_get_model", lambda: None)
+    # Download guard: no PowerShell signature check and no toasts in tests.
+    # (VirusTotal needs no stub: VT_API_KEY is empty, so lookups return "unknown".)
+    monkeypatch.setattr(filechecks, "signature_status", lambda path: "unknown")
+    monkeypatch.setattr(notify, "notify", lambda title, en, hi: None)
 
 
 @pytest.fixture

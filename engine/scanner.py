@@ -153,5 +153,8 @@ def scan_url(raw_url: str) -> dict:
     # (Gemini is never asked), so caching those loses nothing.
     if verdict == "safe" or result["explanation"]["source"] == "gemini":
         db.save_verdict(parsed.normalized, result)
+    # History tab: only warnings are recorded (not every safe site the user visits).
+    if verdict != "safe":
+        db.add_history("url", parsed.normalized, verdict, score, result["reasons"])
     result["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 2)
     return result

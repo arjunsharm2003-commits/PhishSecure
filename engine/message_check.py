@@ -15,7 +15,7 @@ import hashlib
 import re
 import time
 
-from engine import explain, scanner, scoring
+from engine import db, explain, scanner, scoring
 from engine.scoring import Reason, make_reason, total_score, verdict_for
 from engine.url_utils import parse_url
 
@@ -155,11 +155,16 @@ def check_message(text: str) -> dict:
     if not reasons:
         reasons.append(make_reason("no_warning_signs", "summary"))
     reasons.sort(key=lambda r: r.points, reverse=True)
+    reason_dicts = [r.to_dict() for r in reasons]
+
+    # History tab: warnings only, and never the message text itself.
+    if verdict != "safe":
+        db.add_history("message", "(message text not stored)", verdict, score, reason_dicts)
 
     return {
         "score": score,
         "verdict": verdict,
-        "reasons": [r.to_dict() for r in reasons],
+        "reasons": reason_dicts,
         "links": links,
         # Not cached here: only Gemini answers are cached (inside explain), templates never.
         "explanation": explain.explain(_explanation_key(reasons), verdict, reasons, kind="message"),

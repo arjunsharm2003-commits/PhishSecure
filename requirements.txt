@@ -17,6 +17,19 @@ pandas==3.1.2
 joblib==1.6.0
 matplotlib==3.11.2
 
+# Phase 4: desktop app + download guard. All of these import fine under Windows App
+# Control on the founder's PC (tested 2026-12-10 on Python 3.14 / Tk 9.0), so no
+# version had to be held back. psutil is deliberately NOT used (it ships a compiled DLL;
+# thread priority is set with ctypes instead).
+customtkinter==6.0.0
+darkdetect==0.8.0
+pystray==0.19.5
+pillow==13.0.0
+six==1.17.0
+plyer==2.1.0
+watchdog==7.1.1
+filetype==1.2.0
+
 # Development
 pytest==9.2.0
 ruff==0.17.6

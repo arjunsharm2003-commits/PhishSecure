@@ -108,3 +108,75 @@ def allowed_origins() -> list[str]:
     """Browser origins allowed to call the API: only our Chrome extension."""
     extension_id = str(_app_config().get("extension_id", "")).strip()
     return [f"chrome-extension://{extension_id}"] if extension_id else []
+
+
+# --- App settings stored in config.json (Phase 4) ----------------------------
+DEFAULT_EXTRA_WATCH_FOLDER = r"C:\PhishSecureDemo"  # demo folder, changeable in Settings
+
+
+def app_setting(key: str, default=None):
+    """Read one setting from config.json (e.g. extra_watch_folder)."""
+    return _app_config().get(key, default)
+
+
+def save_app_setting(key: str, value) -> None:
+    """Write one setting to config.json and forget the cached copy so it is re-read."""
+    path = data_dir() / "config.json"
+    current = dict(_app_config())
+    current[key] = value
+    path.write_text(json.dumps(current, indent=2), encoding="utf-8")
+    _load_app_config.cache_clear()
+
+
+def quarantine_dir() -> Path:
+    """%LOCALAPPDATA%\PhishSecure\quarantine: where dangerous files are moved."""
+    folder = data_dir() / "quarantine"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def downloads_folder() -> Path:
+    """The user's real Downloads folder (it can be moved, e.g. to D: or OneDrive).
+
+    Asks Windows through SHGetKnownFolderPath; falls back to ~/Downloads.
+    """
+    try:
+        import ctypes
+        import uuid
+        from ctypes import wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("data", ctypes.c_byte * 16)]
+
+        downloads_id = GUID()
+        downloads_id.data[:] = uuid.UUID("374DE290-123F-4565-9164-39C4925E467B").bytes_le
+        path_pointer = ctypes.c_wchar_p()
+        result = ctypes.windll.shell32.SHGetKnownFolderPath(
+            ctypes.byref(downloads_id), 0, None, ctypes.byref(path_pointer)
+        )
+        if result == 0 and path_pointer.value:
+            folder = Path(path_pointer.value)
+            ctypes.windll.ole32.CoTaskMemFree(ctypes.cast(path_pointer, wintypes.LPVOID))
+            return folder
+    except (AttributeError, OSError, ValueError):
+        pass  # not Windows, or the call failed
+    return Path.home() / "Downloads"
+
+
+def extra_watch_folder() -> str:
+    """The extra folder to watch ("" means none)."""
+    return str(app_setting("extra_watch_folder", DEFAULT_EXTRA_WATCH_FOLDER) or "").strip()
+
+
+def watch_folders() -> list[Path]:
+    """Downloads plus the extra folder. The extra folder is created if it is missing."""
+    folders = [downloads_folder()]
+    extra = extra_watch_folder()
+    if extra:
+        extra_path = Path(extra)
+        try:
+            extra_path.mkdir(parents=True, exist_ok=True)
+            folders.append(extra_path)
+        except OSError:
+            pass  # e.g. no permission: the Settings tab shows it is not being watched
+    return [folder for folder in folders if folder.is_dir()]

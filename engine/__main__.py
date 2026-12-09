@@ -1,22 +1,12 @@
-"""`python -m engine` entry point.
+"""`python -m engine` entry point: the desktop app.
 
-Phase 1: starts only the local API. Phase 4 adds the tray icon, app window and
-download guard (Tk will then own the main thread and uvicorn moves to a background thread).
+Starts the Tk window (main thread), the tray icon, the local API on 127.0.0.1:8000 and
+the download guard. See engine/app.py for the threading design.
+For the API alone (with auto-reload while developing):
+    python -m uvicorn engine.api:app --host 127.0.0.1 --port 8000 --reload
 """
 
-import logging
-
-import uvicorn
-
-from engine import config
-
-
-def main() -> None:
-    logging.basicConfig(
-        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
-    )
-    uvicorn.run("engine.api:app", host=config.API_HOST, port=config.API_PORT, log_level="info")
-
+from engine.app import main
 
 if __name__ == "__main__":
     main()

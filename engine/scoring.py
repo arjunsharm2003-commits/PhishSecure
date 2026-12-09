@@ -49,6 +49,17 @@ POINTS = {
     "msg_authority": 20,
     "msg_digital_arrest": 60,
     "msg_remote_app": 30,
+    # Layer 6: download guard (founder-approved values, Phase 4; the PRD gives no numbers)
+    "rtlo_name": 60,  # hidden right-to-left character that reverses part of the name
+    "double_extension": 50,  # e.g. invoice.pdf.exe
+    "type_mismatch": 40,  # name says document/picture, magic bytes say program
+    "unsigned_program": 10,
+    "bad_signature": 40,  # signature present but tampered / not trusted
+    "large_program": 30,  # > 5 GB program: possible binary padding (MITRE T1027.001)
+    "vt_malicious": 100,  # VT_MALICIOUS_AT or more VirusTotal engines flag it
+    "vt_few_detections": 40,  # 1 to VT_MALICIOUS_AT - 1 engines flag it
+    "file_source_url": 0,  # points = the download page's own URL score, set at runtime
+    "trusted_by_user": 0,  # the user restored this exact file from quarantine before
     # Shown when nothing else was found
     "no_warning_signs": 0,
 }
@@ -176,6 +187,17 @@ MESSAGE_PATTERNS = {
     ],
 }
 MAX_MESSAGE_LINKS = 5  # links checked per message (each goes through the URL layers)
+
+# --- Download guard (Layer 6) ------------------------------------------------
+# A dangerous file (score >= DANGEROUS_AT) is quarantined; suspicious ones only get a toast.
+HASH_LIMIT_BYTES = 5 * 1024**3  # 5 GB: above this, plain media skips the full hash
+HASH_CHUNK_BYTES = 1024 * 1024  # hash in 1 MB pieces (about the same RAM for any file size)
+VT_MALICIOUS_AT = 3  # this many VirusTotal engines saying "malicious" -> vt_malicious
+VT_REQUESTS_PER_MINUTE = 4  # VirusTotal public API limit
+VT_RESULT_CACHE_SECONDS = 24 * 60 * 60  # a known hash: re-check once a day
+VT_NOT_FOUND_CACHE_SECONDS = 60 * 60  # an unknown hash: VirusTotal may learn it soon
+FILE_SETTLE_SECONDS = 2.0  # a file must be quiet this long before it is checked
+HISTORY_MAX_ROWS = 1000
 
 # Cache lifetimes (seconds)
 VERDICT_CACHE_SECONDS = 60 * 60
@@ -307,6 +329,51 @@ TEXTS = {
         "It asks you to install a remote-control or unknown app ({matches}).",
         "इसमें रिमोट-कंट्रोल या अनजान ऐप इंस्टॉल करने को कहा गया है ({matches})।",
     ),
+    # Layer 6: download guard
+    "rtlo_name": (
+        "The file name contains a hidden character that reverses the text, to hide its real type.",
+        "फ़ाइल के नाम में एक छिपा हुआ अक्षर है जो नाम को उल्टा दिखाता है, ताकि असली प्रकार छिप जाए।",
+    ),
+    "double_extension": (
+        "The name ends in '.{decoy}.{real}': it pretends to be a .{decoy} file but is a "
+        ".{real} file.",
+        "नाम '.{decoy}.{real}' पर खत्म होता है: यह .{decoy} फ़ाइल होने का दिखावा करती है, पर असल में "
+        ".{real} फ़ाइल है।",
+    ),
+    "type_mismatch": (
+        "The name says .{claimed}, but the file's contents show it is a program.",
+        "नाम में .{claimed} लिखा है, लेकिन फ़ाइल के अंदर देखने पर यह एक प्रोग्राम है।",
+    ),
+    "unsigned_program": (
+        "This program has no digital signature, so its maker can't be confirmed.",
+        "इस प्रोग्राम पर कोई डिजिटल हस्ताक्षर नहीं है, इसलिए इसे बनाने वाले की पुष्टि नहीं हो सकती।",
+    ),
+    "bad_signature": (
+        "This program's digital signature is broken or not trusted ({status}).",
+        "इस प्रोग्राम का डिजिटल हस्ताक्षर टूटा हुआ है या भरोसेमंद नहीं है ({status})।",
+    ),
+    "large_program": (
+        "This program is unusually large ({size_gb} GB). Malware is sometimes padded to dodge "
+        "virus scanners.",
+        "यह प्रोग्राम असामान्य रूप से बड़ा है ({size_gb} GB)। वायरस स्कैनर से बचने के लिए मैलवेयर को "
+        "कभी-कभी बड़ा किया जाता है।",
+    ),
+    "vt_malicious": (
+        "VirusTotal: {count} antivirus engines say this file is harmful.",
+        "VirusTotal: {count} एंटीवायरस इंजन इस फ़ाइल को हानिकारक बताते हैं।",
+    ),
+    "vt_few_detections": (
+        "VirusTotal: {count} antivirus engine(s) flag this file.",
+        "VirusTotal: {count} एंटीवायरस इंजन इस फ़ाइल पर चेतावनी देते हैं।",
+    ),
+    "file_source_url": (
+        "It was downloaded from {domain}, which looks {link_verdict} (score {score}).",
+        "यह {domain} से डाउनलोड हुई है, जो {link_verdict_hi} लगती है (स्कोर {score})।",
+    ),
+    "trusted_by_user": (
+        "You restored this exact file from quarantine earlier, so it is trusted.",
+        "आपने यही फ़ाइल पहले क्वारंटीन से वापस की थी, इसलिए इस पर भरोसा किया गया है।",
+    ),
     "no_warning_signs": (
         "No warning signs were found.",
         "कोई खतरे का संकेत नहीं मिला।",
@@ -337,6 +404,18 @@ MESSAGE_VERDICT_TEXTS = {
     "scam": (
         "This looks like a scam message: do not click its links, call back or share any code.",
         "यह धोखाधड़ी वाला मैसेज लगता है: इसके लिंक न खोलें, कॉल न करें और कोई कोड न बताएं।",
+    ),
+}
+# File verdicts: same thresholds and words as websites (English, Hindi).
+FILE_VERDICT_TEXTS = {
+    "safe": ("This file looks safe.", "यह फ़ाइल सुरक्षित लगती है।"),
+    "suspicious": (
+        "Be careful: this file looks suspicious. Don't open it unless you trust the sender.",
+        "सावधान रहें: यह फ़ाइल संदिग्ध लगती है। भरोसा न हो तो इसे न खोलें।",
+    ),
+    "dangerous": (
+        "This file looks harmful, so PhishSecure moved it to quarantine.",
+        "यह फ़ाइल हानिकारक लगती है, इसलिए PhishSecure ने इसे क्वारंटीन में रख दिया है।",
     ),
 }
 # Words used inside the msg_link reason for the link's own verdict (English, Hindi).
