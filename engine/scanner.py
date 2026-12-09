@@ -1,0 +1,130 @@
+"""The URL scan pipeline. Cheapest checks first, stop as soon as the verdict is certain.
+
+cache -> L1 official -> L2 lookalike + L2b hidden URLs -> (stop if dangerous)
+      -> L4a DNS -> L4b feeds -> L4c domain info (only if 30-69) -> explanation
+"""
+
+import time
+
+from engine import config, db, explain, scoring
+from engine.layers import intel, lookalike, official, url_payloads
+from engine.scoring import Reason, make_reason, total_score, verdict_for
+from engine.url_utils import ParsedURL, parse_url
+
+
+def rule_layers(parsed: ParsedURL, depth: int = 0) -> tuple[list[Reason], bool, list[str]]:
+    """Offline layers (L1, L2, L2b). Returns (reasons, is_official, layers_checked)."""
+    reasons = url_payloads.find_attack_payloads(parsed.original)
+    checked = ["L2b attack code"]
+
+    is_official, l1_reasons, brand = official.check(parsed)
+    reasons += l1_reasons
+    checked.append(official.LAYER)
+
+    if not is_official:
+        reasons += lookalike.check(parsed, brand_already_found=brand is not None)
+        checked.append(lookalike.LAYER)
+
+    # Hidden URLs are checked one level deep only (a hidden URL inside a hidden URL is ignored).
+    if depth == 0:
+        checked.append(url_payloads.LAYER)
+        for inner_url in url_payloads.find_hidden_urls(parsed):
+            inner = parse_url(inner_url)
+            if not inner.host or inner.registered_domain == parsed.registered_domain:
+                continue  # same site: not a redirect to somewhere else
+            reasons.append(make_reason("hidden_url", url_payloads.LAYER, inner=inner.host))
+            inner_reasons, _, _ = rule_layers(inner, depth=1)
+            inner_score = total_score(inner_reasons)
+            if inner_score > 0:
+                reasons.append(
+                    make_reason(
+                        "hidden_url_risk",
+                        url_payloads.LAYER,
+                        points=inner_score,
+                        inner_score=inner_score,
+                    )
+                )
+    return reasons, is_official, checked
+
+
+def _intel_layers(parsed: ParsedURL, reasons: list[Reason], is_official: bool) -> list[str]:
+    """Online layers (L4). Adds to `reasons` in place, stops once the site is dangerous."""
+    checked: list[str] = []
+
+    # L4a: Cloudflare DNS (needs a name, not an IP address)
+    if not parsed.is_ip:
+        checked.append("L4a DNS (Cloudflare 1.1.1.2)")
+        if intel.dns_check(parsed.ascii_host) == "blocked":
+            reasons.append(make_reason("dns_blocked", "L4a DNS"))
+    if total_score(reasons) >= scoring.DANGEROUS_AT:
+        return checked
+
+    # L4b: threat feeds. A hit sets the score to 100.
+    checked.append("L4b OpenPhish")
+    if intel.openphish_lookup(parsed):
+        reasons.append(make_reason("feed_hit", "L4b threat feed", source="OpenPhish"))
+        return checked
+    if config.get_settings().safe_browsing_enabled:
+        checked.append("L4b Safe Browsing")
+        if intel.safe_browsing_check(parsed.ascii_host) == "hit":
+            reasons.append(
+                make_reason("feed_hit", "L4b threat feed", source="Google Safe Browsing")
+            )
+            return checked
+    else:
+        checked.append("L4b Safe Browsing: skipped (no key)")
+
+    # L4c: domain info, only when the verdict is still undecided (30-69).
+    score = total_score(reasons)
+    if not is_official and not parsed.is_ip and scoring.SAFE_BELOW <= score < scoring.DANGEROUS_AT:
+        checked.append("L4c domain info")
+        age = intel.domain_age_days(parsed.registered_domain)
+        if age is not None and age < scoring.NEW_DOMAIN_DAYS:
+            reasons.append(make_reason("new_domain", "L4c domain info", days=age))
+        cert_age = intel.cert_age_days(parsed.ascii_host)
+        if cert_age is not None and cert_age < scoring.NEW_CERTIFICATE_DAYS:
+            reasons.append(make_reason("new_certificate", "L4c domain info", days=cert_age))
+    return checked
+
+
+def scan_url(raw_url: str) -> dict:
+    """Scan one URL and return a JSON-ready result."""
+    started = time.perf_counter()
+    parsed = parse_url(raw_url)
+
+    cached = db.get_verdict(parsed.normalized, scoring.VERDICT_CACHE_SECONDS)
+    if cached:
+        cached["cached"] = True
+        cached["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 2)
+        return cached
+
+    reasons, is_official, checked = rule_layers(parsed)
+
+    # Stop early: if the offline layers already say "dangerous", skip the network.
+    if total_score(reasons) < scoring.DANGEROUS_AT and parsed.host:
+        checked += _intel_layers(parsed, reasons, is_official)
+    else:
+        checked.append("L4 skipped (already dangerous)")
+
+    score = total_score(reasons)
+    verdict = verdict_for(score)
+    if not reasons:
+        reasons.append(make_reason("no_warning_signs", "summary"))
+
+    # Strongest reasons first, so the warning page shows the most important one on top.
+    reasons.sort(key=lambda r: r.points, reverse=True)
+    domain = parsed.registered_domain or parsed.host or parsed.scheme
+
+    result = {
+        "url": parsed.normalized,
+        "domain": domain,
+        "score": score,
+        "verdict": verdict,
+        "reasons": [r.to_dict() for r in reasons],
+        "explanation": explain.explain(domain, verdict, reasons),
+        "checked_layers": checked,
+        "cached": False,
+    }
+    db.save_verdict(parsed.normalized, result)
+    result["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 2)
+    return result

@@ -1,0 +1,13 @@
+# Phase 1: engine + local API. Versions pinned to what was installed and tested.
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+python-dotenv==1.2.4
+httpx==0.29.0
+dnspython==2.9.2
+tldextract==5.4.0
+RapidFuzz==3.14.7
+google-genai==3.8.0
+
+# Development
+pytest==9.2.0
+ruff==0.17.6

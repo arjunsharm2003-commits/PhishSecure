@@ -1,0 +1,14 @@
+# Tool settings only (no packaging). Used by ruff and pytest.
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [".venv", "ml/data"]
+
+[tool.ruff.lint]
+# E/F = pycodestyle + pyflakes, I = import order, B = common bugs, UP = modern Python syntax
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
