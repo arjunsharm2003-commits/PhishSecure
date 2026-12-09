@@ -39,6 +39,16 @@ POINTS = {
     "feed_hit": 100,
     "new_domain": 25,
     "new_certificate": 10,
+    # Message checker (POST /check-message). Each pattern group counts once.
+    "msg_link": 0,  # points = the riskiest link's own URL score, set at runtime
+    "msg_urgency": 15,
+    "msg_account_threat": 20,
+    "msg_kyc": 25,
+    "msg_otp_request": 35,
+    "msg_refund_prize": 20,
+    "msg_authority": 20,
+    "msg_digital_arrest": 60,
+    "msg_remote_app": 30,
     # Shown when nothing else was found
     "no_warning_signs": 0,
 }
@@ -74,6 +84,98 @@ ML_MAX_POINTS = 30
 ML_MIN_PROBABILITY = 0.5
 NEW_DOMAIN_DAYS = 30
 NEW_CERTIFICATE_DAYS = 7
+
+# --- Message checker patterns ----------------------------------------------
+# Regular expressions, matched case-insensitively on the lowercased message.
+# English, Hinglish (Hindi in Latin letters) and a few Devanagari words. Each group adds
+# its points ONCE, however many of its patterns match; the matched words are shown.
+# \b is a word boundary, so "kyc" matches "KYC" but not "kycx".
+NEGATION = r"\b(not|never|don'?t|mat|na|nahi|nahin)\b|मत|नहीं"  # "do NOT share your OTP"
+MESSAGE_PATTERNS = {
+    "msg_urgency": [
+        r"\burgent(ly)?\b",
+        r"\bimmediately\b",
+        r"\bwithin \d+ ?(hours?|hrs?|minutes?|mins?)\b",
+        r"\blast (chance|warning|reminder)\b",
+        r"\bexpires? today\b",
+        r"\btoday itself\b",
+        r"\bturant\b",
+        r"\bjaldi( se)?\b",
+        r"\babhi (click|call|update|pay)\b",
+        r"\baaj (hi|raat tak)\b",
+        r"तुरंत",
+        r"जल्दी",
+    ],
+    "msg_account_threat": [
+        r"\b(account|a/c|card|sim|number|connection|wallet)\b.{0,40}\b(will be |is |has been )?"
+        r"(blocked|suspended|deactivated|closed|disconnected|frozen)\b",
+        r"\b(block|band|bandh|suspend|deactivate|cut) (ho|kar) "
+        r"(jayega|jaayega|jayegi|diya jayega)\b",
+        r"\bbijli (kat|cut)\b",
+        r"\belectricity\b.{0,40}\bdisconnect",
+        r"बंद हो जाएगा",
+    ],
+    "msg_kyc": [
+        r"\b(re-?)?kyc\b",
+        r"\bpan( card)?\b.{0,30}\b(update|link|verify|expired?)\b",
+        r"\baadhaa?r\b.{0,30}\b(update|link|verify)\b",
+        r"केवाईसी",
+    ],
+    "msg_otp_request": [
+        r"\b(share|send|tell|give|forward|reply with|batao|bataiye|bata do|bhejo|bhej do|"
+        r"de do|dijiye)\b.{0,40}\b(otp|upi pin|mpin|cvv|atm pin|password)\b",
+        r"\b(otp|upi pin|mpin|cvv|atm pin|password)\b.{0,40}\b(share|send|tell|give|forward|"
+        r"batao|bataiye|bata do|bhejo|bhej do|de do|dijiye)\b",
+        r"ओटीपी.{0,30}(बताएं|बताइए|भेजें|शेयर)",
+    ],
+    "msg_refund_prize": [
+        r"\brefund\b",
+        r"\bcash ?back\b",
+        r"\blottery\b",
+        r"\bprize\b",
+        r"\bjackpot\b",
+        r"\byou (have|'ve) won\b",
+        r"\bkbc\b",
+        r"\breward points?\b",
+        r"\binaam\b",
+        r"\b(jeeta|jeete|jeeti)\b",
+        r"इनाम",
+        r"लॉटरी",
+    ],
+    "msg_authority": [
+        r"\bcbi\b",
+        r"\bnarcotics\b",
+        r"\bncb\b",
+        r"\bcustoms\b",
+        r"\bcyber ?crime\b",
+        r"\btrai\b",
+        r"\b(police|ed) (officer|department|station|se)\b",
+        r"\bcrime branch\b",
+        r"पुलिस",
+        r"सीबीआई",
+    ],
+    "msg_digital_arrest": [
+        r"\bdigital(ly)? arrest",
+        r"\barrest warrant\b",
+        r"\bmoney laundering\b",
+        r"\b(giraftaar|giraftar|girftar|girftaar|gireftar)\b",
+        r"\bfir\b.{0,30}\b(registered|darj|filed)\b",
+        r"\bcase darj\b",
+        r"\bparcel\b.{0,60}\b(drugs?|mdma|ganja|illegal|passports?)\b",
+        r"\b(stay|rahiye|rahna) on (the )?video call\b",
+        r"डिजिटल अरेस्ट",
+        r"गिरफ्तार",
+    ],
+    "msg_remote_app": [
+        r"\banydesk\b",
+        r"\bteamviewer\b",
+        r"\bquick ?support\b",
+        r"\brustdesk\b",
+        r"\bscreen ?shar(e|ing)\b.{0,30}\bapp\b",
+        r"\.apk\b",
+    ],
+}
+MAX_MESSAGE_LINKS = 5  # links checked per message (each goes through the URL layers)
 
 # Cache lifetimes (seconds)
 VERDICT_CACHE_SECONDS = 60 * 60
@@ -167,6 +269,44 @@ TEXTS = {
         "Its security certificate was issued only {days} days ago.",
         "इसका सुरक्षा प्रमाणपत्र सिर्फ़ {days} दिन पहले जारी हुआ है।",
     ),
+    "msg_link": (
+        "It contains a link to {domain} that looks {link_verdict} (score {score}). {top_en}",
+        "इसमें {domain} का लिंक है जो {link_verdict_hi} लगता है (स्कोर {score})। {top_hi}",
+    ),
+    "msg_urgency": (
+        "It tries to rush you ({matches}). Real banks don't pressure you like this.",
+        "यह आपको जल्दबाज़ी में डालने की कोशिश करता है ({matches})। असली बैंक ऐसा दबाव नहीं डालते।",
+    ),
+    "msg_account_threat": (
+        "It threatens that your account or service will be blocked ({matches}).",
+        "इसमें धमकी है कि आपका खाता या सेवा बंद हो जाएगी ({matches})।",
+    ),
+    "msg_kyc": (
+        "It asks you to update KYC, PAN or Aadhaar ({matches}), a very common scam.",
+        "इसमें KYC, PAN या आधार अपडेट करने को कहा गया है ({matches}), यह एक बहुत आम धोखा है।",
+    ),
+    "msg_otp_request": (
+        "It asks for a secret code such as an OTP or PIN ({matches}). Never share these.",
+        "इसमें OTP या PIN जैसा गुप्त कोड माँगा गया है ({matches})। इन्हें कभी किसी को न बताएं।",
+    ),
+    "msg_refund_prize": (
+        "It promises a refund, prize or cashback ({matches}), a common bait.",
+        "इसमें रिफ़ंड, इनाम या कैशबैक का वादा है ({matches}), यह एक आम लालच है।",
+    ),
+    "msg_authority": (
+        "It claims to be from police or a government agency ({matches}).",
+        "इसमें पुलिस या किसी सरकारी एजेंसी से होने का दावा है ({matches})।",
+    ),
+    "msg_digital_arrest": (
+        "It talks about arrest or a legal case ({matches}). 'Digital arrest' does not exist; "
+        "police never arrest anyone on a video call.",
+        "इसमें गिरफ्तारी या केस की बात है ({matches})। 'डिजिटल अरेस्ट' जैसा कुछ नहीं होता; "
+        "पुलिस वीडियो कॉल पर किसी को गिरफ्तार नहीं करती।",
+    ),
+    "msg_remote_app": (
+        "It asks you to install a remote-control or unknown app ({matches}).",
+        "इसमें रिमोट-कंट्रोल या अनजान ऐप इंस्टॉल करने को कहा गया है ({matches})।",
+    ),
     "no_warning_signs": (
         "No warning signs were found.",
         "कोई खतरे का संकेत नहीं मिला।",
@@ -184,6 +324,26 @@ VERDICT_TEXTS = {
         "Do not enter any details: this looks like a fake or harmful site.",
         "कोई भी जानकारी न डालें: यह साइट नकली या हानिकारक लगती है।",
     ),
+}
+
+
+# Message verdicts: same thresholds, but "dangerous" is called "scam" for messages.
+MESSAGE_VERDICT_TEXTS = {
+    "safe": ("This message looks safe.", "यह मैसेज सुरक्षित लगता है।"),
+    "suspicious": (
+        "Be careful: this message looks suspicious.",
+        "सावधान रहें: यह मैसेज संदिग्ध लगता है।",
+    ),
+    "scam": (
+        "This looks like a scam message: do not click its links, call back or share any code.",
+        "यह धोखाधड़ी वाला मैसेज लगता है: इसके लिंक न खोलें, कॉल न करें और कोई कोड न बताएं।",
+    ),
+}
+# Words used inside the msg_link reason for the link's own verdict (English, Hindi).
+LINK_VERDICT_WORDS = {
+    "safe": ("safe", "सुरक्षित"),
+    "suspicious": ("suspicious", "संदिग्ध"),
+    "dangerous": ("dangerous", "खतरनाक"),
 }
 
 

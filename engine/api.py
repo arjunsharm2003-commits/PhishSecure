@@ -4,7 +4,7 @@ Any web page can try fetch("http://127.0.0.1:8000/..."), so every request is che
   1. Host header must be 127.0.0.1:8000 or localhost:8000 (stops DNS-rebinding attacks).
   2. If an Origin header is sent, it must be our extension's origin (websites always
      send Origin on cross-site POSTs, so they are rejected here).
-  3. /scan needs the secret X-PhishSecure-Token header (the pairing token).
+  3. /scan and /check-message need the secret X-PhishSecure-Token header (the pairing token).
 """
 
 import hmac
@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from engine import __version__, config, scanner
+from engine import __version__, config, message_check, scanner
 from engine.layers import intel
 
 log = logging.getLogger(__name__)
@@ -58,6 +58,33 @@ class ScanResponse(BaseModel):
     explanation: ExplanationOut
     checked_layers: list[str]
     cached: bool
+    elapsed_ms: float
+
+
+class CheckMessageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(
+        min_length=1,
+        max_length=5000,  # docs/security.md: message <= 5,000 chars
+        examples=["Dear customer, your SBI KYC has expired. Update now: http://sbi-kyc.in"],
+    )
+
+
+class LinkOut(BaseModel):
+    url: str
+    domain: str
+    score: int
+    verdict: Literal["safe", "suspicious", "dangerous"]
+    reasons: list[ReasonOut]
+
+
+class CheckMessageResponse(BaseModel):
+    score: int
+    verdict: Literal["safe", "suspicious", "scam"]
+    reasons: list[ReasonOut]
+    links: list[LinkOut]
+    explanation: ExplanationOut
+    checked_layers: list[str]
     elapsed_ms: float
 
 
@@ -128,3 +155,14 @@ def scan(body: ScanRequest) -> dict:
     """Score a URL 0-100 and explain why. A plain `def` so FastAPI runs it on a worker
     thread: the network checks inside must not block other requests."""
     return scanner.scan_url(body.url)
+
+
+@app.post(
+    "/check-message",
+    response_model=CheckMessageResponse,
+    dependencies=[Depends(require_token)],
+)
+def check_message(body: CheckMessageRequest) -> dict:
+    """Check a pasted SMS / WhatsApp message (English, Hinglish or Hindi) for scam signs.
+    The text is checked in memory only: it is not stored and not sent to Gemini."""
+    return message_check.check_message(body.text)

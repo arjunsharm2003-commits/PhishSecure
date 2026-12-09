@@ -30,7 +30,13 @@ Notes
 - Honest accuracy is lower than the 99% often quoted for PhiUSIIL, because those numbers use leaky columns (page content, https, www). Ours uses the URL string only.
 
 ## Phase 3: Message checker
-- [ ] `POST /check-message` (SMS/WhatsApp, Hinglish)
+- [x] `engine/message_check.py` + `POST /check-message` (token required, text 1-5,000 chars). Verdicts: safe / suspicious / scam (same 30 / 70 thresholds)
+- [x] Links in the message (up to 5, with or without `http://`) go through the URL layers via `scanner.assess_url()`; the riskiest link adds its own score. Names like "Mr.Sharma" and email addresses are not treated as links
+- [x] Scam phrase groups in `engine/scoring.py` (`MESSAGE_PATTERNS`), English + Hinglish + Devanagari: urgency +15, account-block threat +20, KYC/PAN/Aadhaar +25, OTP/PIN/CVV request +35, refund/prize +20, police/agency claim +20, "digital arrest" / arrest / drugs parcel +60, remote-control app / `.apk` +30. Each group counts once; the reason shows what matched
+- [x] OTP safety tips ("Do not share your OTP", "OTP kisi ko mat batao") are not counted as requests
+- [x] Gemini explanation with a message-specific prompt; only our reason sentences are sent, never the message text. Template fallback is never cached (only Gemini answers are). Message text is not stored
+- [x] Tests (`python -m pytest -q`, 72 pass) and lint (`python -m ruff`) pass
+- [ ] Founder tested the 3 demo messages from PowerShell
 
 ## Phase 4: Desktop app
 - [ ] Tray app (pystray) + CustomTkinter window (History, Quarantine, Email, Message, Settings)

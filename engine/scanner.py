@@ -102,6 +102,21 @@ def _intel_layers(parsed: ParsedURL, reasons: list[Reason], is_official: bool) -
     return checked
 
 
+def assess_url(parsed: ParsedURL) -> tuple[list[Reason], list[str]]:
+    """Run all URL layers (no cache, no explanation). Returns (reasons, layers_checked).
+
+    Used by scan_url() and by the message checker for links inside a message.
+    """
+    reasons, is_official, checked = rule_layers(parsed)
+
+    # Stop early: if the offline layers already say "dangerous", skip the network.
+    if total_score(reasons) < scoring.DANGEROUS_AT and parsed.host:
+        checked += _intel_layers(parsed, reasons, is_official)
+    else:
+        checked.append("L4 skipped (already dangerous)")
+    return reasons, checked
+
+
 def scan_url(raw_url: str) -> dict:
     """Scan one URL and return a JSON-ready result."""
     started = time.perf_counter()
@@ -113,14 +128,7 @@ def scan_url(raw_url: str) -> dict:
         cached["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 2)
         return cached
 
-    reasons, is_official, checked = rule_layers(parsed)
-
-    # Stop early: if the offline layers already say "dangerous", skip the network.
-    if total_score(reasons) < scoring.DANGEROUS_AT and parsed.host:
-        checked += _intel_layers(parsed, reasons, is_official)
-    else:
-        checked.append("L4 skipped (already dangerous)")
-
+    reasons, checked = assess_url(parsed)
     score = total_score(reasons)
     verdict = verdict_for(score)
     if not reasons:

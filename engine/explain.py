@@ -28,10 +28,22 @@ Write ONE short, calm sentence (under 30 words) in plain English telling the use
 this means and what to do, and the same sentence in simple Hindi (Devanagari script).
 No jargon, no all-caps, no emojis. Reply with JSON only: {{"en": "...", "hi": "..."}}"""
 
+# For pasted SMS/WhatsApp messages. The message text itself is NOT sent, only our reasons.
+MESSAGE_PROMPT = """You help everyday Indian people spot scam SMS and WhatsApp messages.
+A user pasted a message into our checker.
+Verdict: {verdict}
+Reasons found by our checks:
+{reasons}
 
-def template(verdict: str, reasons: list[Reason]) -> dict:
+Write ONE short, calm sentence (under 30 words) in plain English telling the user what
+this means and what to do, and the same sentence in simple Hindi (Devanagari script).
+No jargon, no all-caps, no emojis. Reply with JSON only: {{"en": "...", "hi": "..."}}"""
+
+
+def template(verdict: str, reasons: list[Reason], kind: str = "website") -> dict:
     """Explanation built only from our own texts (works offline, never fails)."""
-    opening_en, opening_hi = scoring.VERDICT_TEXTS[verdict]
+    texts = scoring.MESSAGE_VERDICT_TEXTS if kind == "message" else scoring.VERDICT_TEXTS
+    opening_en, opening_hi = texts[verdict]
     if verdict == "safe" or not reasons:
         return {"en": opening_en, "hi": opening_hi, "source": "template"}
     top = max(reasons, key=lambda r: r.points)
@@ -42,7 +54,7 @@ def template(verdict: str, reasons: list[Reason]) -> dict:
     }
 
 
-def _ask_gemini(domain: str, verdict: str, reasons: list[Reason]) -> dict:
+def _ask_gemini(domain: str, verdict: str, reasons: list[Reason], kind: str = "website") -> dict:
     # Imported here so the app starts fast and only loads the library when needed.
     from google import genai
     from google.genai import types
@@ -53,9 +65,13 @@ def _ask_gemini(domain: str, verdict: str, reasons: list[Reason]) -> dict:
         http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
     )
     reason_lines = "\n".join(f"- {r.text_en}" for r in reasons if r.points > 0)
+    if kind == "message":
+        prompt = MESSAGE_PROMPT.format(verdict=verdict, reasons=reason_lines)
+    else:
+        prompt = PROMPT.format(domain=domain, verdict=verdict, reasons=reason_lines)
     response = client.models.generate_content(
         model=settings.gemini_model,
-        contents=PROMPT.format(domain=domain, verdict=verdict, reasons=reason_lines),
+        contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
             temperature=0.2,
@@ -69,18 +85,23 @@ def _ask_gemini(domain: str, verdict: str, reasons: list[Reason]) -> dict:
     return {"en": en.strip()[:MAX_SENTENCE_CHARS], "hi": hi.strip()[:MAX_SENTENCE_CHARS]}
 
 
-def explain(domain: str, verdict: str, reasons: list[Reason]) -> dict:
-    """Return {"en", "hi", "source"} where source is "gemini" or "template"."""
-    # Safe sites get the fixed sentence: saves free-tier quota and keeps safe scans fast.
+def explain(domain: str, verdict: str, reasons: list[Reason], kind: str = "website") -> dict:
+    """Return {"en", "hi", "source"} where source is "gemini" or "template".
+
+    kind is "website" (domain = the site) or "message" (domain = a cache key built from
+    the reasons, so the message text is never stored or sent). Only Gemini answers are
+    cached; a template fallback is never saved, so Gemini can answer next time.
+    """
+    # Safe results get the fixed sentence: saves free-tier quota and keeps safe scans fast.
     if verdict == "safe" or not config.get_settings().gemini_enabled:
-        return template(verdict, reasons)
+        return template(verdict, reasons, kind)
 
     cached = db.get_explanation(domain, verdict, scoring.EXPLANATION_CACHE_SECONDS)
     if cached:
         return {**cached, "source": "gemini"}
 
     try:
-        sentences = _ask_gemini(domain, verdict, reasons)
+        sentences = _ask_gemini(domain, verdict, reasons, kind)
     except Exception as error:  # any Gemini problem at all means "use the template"
         # Log only the error type and HTTP status code, never the message: messages from
         # HTTP libraries can contain request details. The key is never logged.
@@ -91,7 +112,7 @@ def explain(domain: str, verdict: str, reasons: list[Reason]) -> dict:
             type(error).__name__,
             status if isinstance(status, int) else "n/a",
         )
-        return template(verdict, reasons)
+        return template(verdict, reasons, kind)
 
     db.save_explanation(domain, verdict, sentences["en"], sentences["hi"])
     return {**sentences, "source": "gemini"}

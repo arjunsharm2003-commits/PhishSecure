@@ -52,7 +52,7 @@ def test_gemini_answer_is_used_and_cached(monkeypatch):
     monkeypatch.setenv("GEMINI_MODEL", "test-model")
     calls = []
 
-    def fake(domain, verdict, reasons):
+    def fake(domain, verdict, reasons, kind="website"):
         calls.append(domain)
         return {"en": "Fake bank site.", "hi": "नकली बैंक साइट।"}
 
