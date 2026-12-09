@@ -14,10 +14,20 @@ Each phase stops so the founder can test it. Tick items only after they are test
 - [ ] Founder tested the 3 demo URLs from PowerShell
 
 ## Phase 2: ML URL model (Layer 3)
-- [ ] `ml/features.py` (shared by training and engine)
-- [ ] `ml/train.py`: HistGradientBoosting vs RandomForest vs LogisticRegression on PhiUSIIL
-- [ ] Metrics, confusion matrix, ROC, size + latency in `ml/results/`
-- [ ] Integrate as Layer 3 (up to +30), lazy-loaded
+- [x] `ml/features.py` (shared by training and engine): 25 lexical features from the raw URL only; scheme and leading `www.` ignored (label leaks in PhiUSIIL)
+- [x] `ml/train.py`: HistGradientBoosting vs RandomForest vs LogisticRegression on PhiUSIIL
+- [x] Metrics, confusion matrix, ROC, size + latency in `ml/results/` (`metrics.json`, `comparison.csv`, `confusion_matrix.png`, `roc.png`)
+- [x] Bias check + fix: legitimate URLs had a path 0% of the time (phishing 28.2%), and were 100% `https://www.`. Before the fix all 5 check URLs scored 100; after, 3-16 (0 ML points)
+- [x] Integrate as Layer 3 (`engine/layers/ml_model.py`): lazy-loaded, up to +30 (only when probability >= 0.5), never on an official domain, skipped if `ml/model.joblib` is missing
+- [x] Tests (`python -m pytest -q`, 56 pass) and lint (`python -m ruff`) pass
+- [ ] Founder ran `python ml/train.py` and checked the plots / table
+- [ ] Founder tested Layer 3 via `POST /scan`
+
+Notes
+- `ml/model.joblib` is gitignored (`*.joblib`): run `python ml/train.py` once after cloning (about 2 min).
+- scikit-learn pinned to 1.9.1: Windows App Control blocks a DLL in 1.10.0 on this PC.
+- With the model loaded, the demo URL `http://203.0.113.7/verify-account` scores 70 (dangerous), not 40 (suspicious): rules 40 + ML 30. Tests stub the model, so they still expect "suspicious".
+- Honest accuracy is lower than the 99% often quoted for PhiUSIIL, because those numbers use leaky columns (page content, https, www). Ours uses the URL string only.
 
 ## Phase 3: Message checker
 - [ ] `POST /check-message` (SMS/WhatsApp, Hinglish)

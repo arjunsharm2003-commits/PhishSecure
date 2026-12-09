@@ -32,6 +32,8 @@ POINTS = {
     "hidden_url": 10,  # plus the hidden URL's own score (hidden_url_risk)
     "hidden_url_risk": 0,  # points = the inner URL's score, set at runtime
     "attack_payload": 40,  # founder-approved value (PRD gives no number)
+    # Layer 3: ML URL model (points = ML_MAX_POINTS x probability, set at runtime)
+    "ml_model": 0,
     # Layer 4: live threat intelligence
     "dns_blocked": 60,
     "feed_hit": 100,
@@ -65,6 +67,11 @@ RISKY_TLDS = {
 MIN_HYPHENS = 2  # site name with this many hyphens or more -> many_hyphens
 MAX_HOST_LABELS = 4  # host with more parts than this (a.b.c.d.com = 5) -> deep_subdomains
 ONE_EDIT_MIN_BRAND_LENGTH = 5  # short brands give too many false one-letter matches
+# Layer 3: the model's phishing probability (0-1) becomes up to ML_MAX_POINTS points.
+# Below ML_MIN_PROBABILITY the model adds nothing (it is not "more phishing than not").
+# Never added to a domain that Layer 1 marks as official.
+ML_MAX_POINTS = 30
+ML_MIN_PROBABILITY = 0.5
 NEW_DOMAIN_DAYS = 30
 NEW_CERTIFICATE_DAYS = 7
 
@@ -139,6 +146,10 @@ TEXTS = {
     "attack_payload": (
         "The link contains hidden attack code.",
         "लिंक में हमला करने वाला छिपा हुआ कोड है।",
+    ),
+    "ml_model": (
+        "Our AI model finds this link's shape similar to known phishing links ({percent}% match).",
+        "हमारे AI मॉडल को इस लिंक की बनावट जानी-पहचानी फ़िशिंग लिंक जैसी लगती है ({percent}% मेल)।",
     ),
     "dns_blocked": (
         "Cloudflare's security service has blocked this site as harmful.",

@@ -2,7 +2,7 @@
 
 import pytest
 
-from engine import scanner
+from engine import explain, scanner
 from engine.layers import intel
 
 
@@ -23,11 +23,34 @@ def test_demo_urls(url, verdict):
     assert result["explanation"]["en"] and result["explanation"]["hi"]
 
 
-def test_second_scan_comes_from_cache():
-    first = scanner.scan_url("http://sbi-kyc-update.in/login")
-    second = scanner.scan_url("http://sbi-kyc-update.in/login")
+def test_safe_scan_comes_from_cache():
+    first = scanner.scan_url("https://sbi.bank.in")
+    second = scanner.scan_url("https://sbi.bank.in")
     assert not first["cached"] and second["cached"]
     assert second["score"] == first["score"]
+
+
+def test_template_fallback_is_not_cached_so_gemini_can_answer_later(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("GEMINI_MODEL", "test-model")
+    url = "http://sbi-kyc-update.in/login"
+
+    def gemini_down(*args):
+        raise TimeoutError
+
+    monkeypatch.setattr(explain, "_ask_gemini", gemini_down)
+    first = scanner.scan_url(url)
+    assert first["explanation"]["source"] == "template"
+
+    # Gemini comes back: the next scan must not be stuck with the cached template.
+    monkeypatch.setattr(explain, "_ask_gemini", lambda *a: {"en": "Fake.", "hi": "नकली।"})
+    second = scanner.scan_url(url)
+    assert not second["cached"]
+    assert second["explanation"]["source"] == "gemini"
+
+    # A Gemini explanation IS cached.
+    third = scanner.scan_url(url)
+    assert third["cached"] and third["explanation"]["source"] == "gemini"
 
 
 def test_dns_block_adds_60(monkeypatch):

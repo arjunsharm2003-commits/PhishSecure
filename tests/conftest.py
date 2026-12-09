@@ -13,12 +13,12 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from engine import config  # noqa: E402
-from engine.layers import intel  # noqa: E402
+from engine.layers import intel, ml_model  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
 def offline_and_isolated(tmp_path, monkeypatch):
-    """Fresh data folder per test, and every network lookup answers "unknown"."""
+    """Fresh data folder per test, every network lookup answers "unknown", no ML model."""
     monkeypatch.setenv("PHISHSECURE_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(intel, "dns_check", lambda host: "unknown")
     monkeypatch.setattr(intel, "openphish_lookup", lambda parsed: False)
@@ -26,6 +26,9 @@ def offline_and_isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(intel, "safe_browsing_check", lambda host: "unknown")
     monkeypatch.setattr(intel, "domain_age_days", lambda domain: None)
     monkeypatch.setattr(intel, "cert_age_days", lambda host: None)
+    # No ML model by default, so rule tests don't depend on a trained file.
+    # tests/test_ml_model.py swaps in a fake (or the real) model where needed.
+    monkeypatch.setattr(ml_model, "_get_model", lambda: None)
 
 
 @pytest.fixture

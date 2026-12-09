@@ -13,7 +13,9 @@ from engine.scoring import Reason
 
 log = logging.getLogger(__name__)
 
-GEMINI_TIMEOUT_MS = 6000
+# google-genai also sends this timeout to Google as the request deadline, and Google
+# rejects anything under 10 s (400 INVALID_ARGUMENT). So 10 s is the lowest valid value.
+GEMINI_TIMEOUT_MS = 10_000
 MAX_SENTENCE_CHARS = 400
 
 PROMPT = """You help everyday Indian internet users understand website warnings.
@@ -80,8 +82,15 @@ def explain(domain: str, verdict: str, reasons: list[Reason]) -> dict:
     try:
         sentences = _ask_gemini(domain, verdict, reasons)
     except Exception as error:  # any Gemini problem at all means "use the template"
-        # Log only the error type: messages from HTTP libraries can contain request details.
-        log.warning("Gemini unavailable (%s); using template text", type(error).__name__)
+        # Log only the error type and HTTP status code, never the message: messages from
+        # HTTP libraries can contain request details. The key is never logged.
+        status = getattr(error, "code", None)  # set on google.genai API errors, e.g. 400
+        log.warning(
+            "Gemini failed: %s.%s (HTTP status %s); using template text",
+            type(error).__module__,
+            type(error).__name__,
+            status if isinstance(status, int) else "n/a",
+        )
         return template(verdict, reasons)
 
     db.save_explanation(domain, verdict, sentences["en"], sentences["hi"])

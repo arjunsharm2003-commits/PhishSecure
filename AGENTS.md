@@ -8,12 +8,12 @@ Read by: Codex, Antigravity and Gemini CLI natively. Claude Code uses a separate
 
 | Task | Command |
 |---|---|
-| Install | `python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt` |
+| Install | `python -m venv .venv && .venv\Scripts\activate && python -m pip install -r requirements.txt` |
 | Run app | `python -m engine` |
-| API only | `uvicorn engine.api:app --host 127.0.0.1 --port 8000 --reload` |
+| API only | `python -m uvicorn engine.api:app --host 127.0.0.1 --port 8000 --reload` |
 | Train model | `python ml/train.py` |
-| Test | `pytest -q` |
-| Lint | `ruff check . && ruff format --check .` |
+| Test | `python -m pytest -q` |
+| Lint | `python -m ruff check . && python -m ruff format --check .` |
 | Extension | Load unpacked from `extension/` in `chrome://extensions` |
 
 ## Stack

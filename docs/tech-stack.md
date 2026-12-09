@@ -95,12 +95,12 @@
 
 | Task | Command |
 |---|---|
-| Install | `python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt` |
+| Install | `python -m venv .venv && .venv\Scripts\activate && python -m pip install -r requirements.txt` |
 | Run app (tray + API + watcher) | `python -m engine` |
-| API only, auto-reload | `uvicorn engine.api:app --host 127.0.0.1 --port 8000 --reload` |
+| API only, auto-reload | `python -m uvicorn engine.api:app --host 127.0.0.1 --port 8000 --reload` |
 | Train model | `python ml/train.py` |
-| Test | `pytest -q` |
-| Lint | `ruff check . && ruff format --check .` |
+| Test | `python -m pytest -q` |
+| Lint | `python -m ruff check . && python -m ruff format --check .` |
 | Load extension | `chrome://extensions` → Developer mode → Load unpacked → `extension/` |
 | Build (optional, not needed for submission) | `pyinstaller --onedir --name PhishSecure engine/__main__.py` |
 

@@ -1,0 +1,5 @@
+model,accuracy,precision,recall,f1,roc_auc,f1_test_with_paths,false_alarm_rate_test_with_paths,mean_bias_url_score,size_kb,ms_per_url
+HistGradientBoosting (no bias fix),0.8674,0.956,0.7227,0.8232,0.9014,0.5695,0.6077,100.0,150.5,0.993
+HistGradientBoosting,0.8243,0.8405,0.7264,0.7793,0.8564,0.8109,0.0485,6.4,154.7,1.012
+RandomForest,0.8258,0.8448,0.7255,0.7806,0.8603,0.8129,0.0443,9.8,16154.4,27.007
+LogisticRegression,0.7886,0.8454,0.618,0.714,0.7763,0.7365,0.0449,23.0,1.6,0.331

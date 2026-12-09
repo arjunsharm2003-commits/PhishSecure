@@ -1,13 +1,14 @@
 """The URL scan pipeline. Cheapest checks first, stop as soon as the verdict is certain.
 
 cache -> L1 official -> L2 lookalike + L2b hidden URLs -> (stop if dangerous)
-      -> L4a DNS -> L4b feeds -> L4c domain info (only if 30-69) -> explanation
+      -> L4a DNS -> L3 ML model -> L4b feeds -> L4c domain info (only if 30-69)
+      -> explanation   (order from docs/PRD.md section 3)
 """
 
 import time
 
 from engine import config, db, explain, scoring
-from engine.layers import intel, lookalike, official, url_payloads
+from engine.layers import intel, lookalike, ml_model, official, url_payloads
 from engine.scoring import Reason, make_reason, total_score, verdict_for
 from engine.url_utils import ParsedURL, parse_url
 
@@ -48,7 +49,10 @@ def rule_layers(parsed: ParsedURL, depth: int = 0) -> tuple[list[Reason], bool, 
 
 
 def _intel_layers(parsed: ParsedURL, reasons: list[Reason], is_official: bool) -> list[str]:
-    """Online layers (L4). Adds to `reasons` in place, stops once the site is dangerous."""
+    """DNS, ML and online layers (L4a, L3, L4b, L4c).
+
+    Adds to `reasons` in place, stops once the site is dangerous.
+    """
     checked: list[str] = []
 
     # L4a: Cloudflare DNS (needs a name, not an IP address)
@@ -58,6 +62,17 @@ def _intel_layers(parsed: ParsedURL, reasons: list[Reason], is_official: bool) -
             reasons.append(make_reason("dns_blocked", "L4a DNS"))
     if total_score(reasons) >= scoring.DANGEROUS_AT:
         return checked
+
+    # L3: ML model (offline, loaded on first use). Never adds points to an official site.
+    if is_official:
+        checked.append("L3 ML model: skipped (official site)")
+    elif ml_model.is_available():
+        checked.append(ml_model.LAYER)
+        reasons.extend(ml_model.check(parsed, is_official))
+        if total_score(reasons) >= scoring.DANGEROUS_AT:
+            return checked
+    else:
+        checked.append("L3 ML model: skipped (no model, run ml/train.py)")
 
     # L4b: threat feeds. A hit sets the score to 100.
     checked.append("L4b OpenPhish")
@@ -125,6 +140,10 @@ def scan_url(raw_url: str) -> dict:
         "checked_layers": checked,
         "cached": False,
     }
-    db.save_verdict(parsed.normalized, result)
+    # Don't cache a template *fallback*: Gemini may work next time, and a cached result
+    # would hide its explanation for an hour. Safe sites always use the fixed template
+    # (Gemini is never asked), so caching those loses nothing.
+    if verdict == "safe" or result["explanation"]["source"] == "gemini":
+        db.save_verdict(parsed.normalized, result)
     result["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 2)
     return result

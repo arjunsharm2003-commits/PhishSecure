@@ -5,7 +5,7 @@ PhishSecure protects Indian internet users from fake bank websites, scam message
 ## Getting started
 
 ```bash
-python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
+python -m venv .venv && .venv\Scripts\activate && python -m pip install -r requirements.txt
 python ml/train.py        # first time only: trains the URL model
 python -m engine          # starts the tray app, local API and download guard
 ```
@@ -28,10 +28,10 @@ Accounts needed: Google AI Studio (Gemini), Google Cloud (Safe Browsing API), Vi
 | Command | Description |
 |---|---|
 | `python -m engine` | Run the full app (tray, API, watcher) |
-| `uvicorn engine.api:app --host 127.0.0.1 --port 8000 --reload` | API only, for development |
+| `python -m uvicorn engine.api:app --host 127.0.0.1 --port 8000 --reload` | API only, for development |
 | `python ml/train.py` | Train and evaluate the URL model |
-| `pytest -q` | Run tests |
-| `ruff check . && ruff format --check .` | Lint |
+| `python -m pytest -q` | Run tests |
+| `python -m ruff check . && python -m ruff format --check .` | Lint |
 
 ## Project structure
 
