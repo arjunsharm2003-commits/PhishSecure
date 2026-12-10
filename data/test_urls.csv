@@ -1,0 +1,41 @@
+url,label,note
+https://sbi.bank.in/,legitimate,SBI on RBI's .bank.in
+https://retail.onlinesbi.sbi/retail/login.htm,legitimate,SBI net banking login
+https://www.hdfcbank.com/personal/pay/cards/credit-cards,legitimate,HDFC Bank
+https://www.icicibank.com/personal-banking/accounts/savings-account,legitimate,ICICI Bank
+https://www.axisbank.com/retail/cards/credit-card,legitimate,Axis Bank
+https://www.kotak.com/en/personal-banking.html,legitimate,Kotak Mahindra Bank
+https://www.pnbindia.in/,legitimate,Punjab National Bank
+https://www.bankofbaroda.in/personal-banking,legitimate,Bank of Baroda
+https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx,legitimate,Reserve Bank of India
+https://www.npci.org.in/what-we-do/upi/product-overview,legitimate,NPCI (UPI)
+https://uidai.gov.in/en/my-aadhaar/get-aadhaar.html,legitimate,UIDAI on gov.in
+https://www.incometax.gov.in/iec/foportal/,legitimate,Income Tax e-filing on gov.in
+https://www.india.gov.in/,legitimate,National Portal of India
+https://www.irctc.co.in/nget/train-search,legitimate,IRCTC
+https://www.amazon.in/gp/bestsellers,legitimate,Amazon India
+https://www.flipkart.com/search?q=mobiles,legitimate,Flipkart search
+https://en.wikipedia.org/wiki/Phishing,legitimate,Wikipedia article
+https://github.com/scikit-learn/scikit-learn,legitimate,GitHub repository
+https://www.google.com/search?q=cyber+crime+helpline+india,legitimate,Google search
+https://accounts.google.com/signin,legitimate,Google sign-in (pressure words on a real site)
+http://sbi-kyc-update.example/login,phishing,brand + KYC words
+http://onlinesbi-verify.test/netbanking/login,phishing,brand + verify
+http://hdfcbank-reward-points.example/claim,phishing,brand + reward
+http://secure-icici-login.test/verify,phishing,brand inside a hyphenated name
+http://login.axisbank.verify-account.example/,phishing,brand only in the subdomain
+http://hdfcbаnk.example/login,phishing,Cyrillic 'a' lookalike
+http://203.0.113.7/verify-account,phishing,number address + pressure words
+http://198.51.100.23/sbi/kyc/update.php,phishing,number address + brand in path
+http://paytm-cashback-offer.test/claim-reward,phishing,brand + cashback
+http://phonepe-refund.example/upi/refund,phishing,brand + refund
+http://uidai-aadhaar-update.example/kyc,phishing,Aadhaar update scam
+http://incometax-refund-status.test/pan/verify,phishing,tax refund scam
+http://epfo-claim-settlement.example/login,phishing,EPFO claim scam
+http://irctc-ticket-refund.test/refund,phishing,IRCTC refund scam
+http://amaz0n-prize.test/lottery/winner,phishing,zero for 'o' + prize
+http://icicbank.invalid/netbanking,phishing,one letter away from icicibank
+http://www.sbi.co.in@203.0.113.50/login,phishing,'@' hides the real host
+http://example.com/redirect?url=http://sbi-kyc-verify.test/login,phishing,hidden redirect to a brand site
+http://secure-payments-portal.example/pay,phishing,"hard case: no brand, few signs"
+http://account-help-center.test/support,phishing,hard case: no brand

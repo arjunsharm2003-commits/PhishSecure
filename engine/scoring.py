@@ -39,6 +39,9 @@ POINTS = {
     "feed_hit": 100,
     "new_domain": 25,
     "new_certificate": 10,
+    # Layer 5: page check (from the extension's content.js, docs/PRD.md section 3)
+    "page_password_brand": 30,  # password box + a brand in the page title, unofficial site
+    "page_form_elsewhere": 15,  # a form that POSTs what you type to a different website
     # Message checker (POST /check-message). Each pattern group counts once.
     "msg_link": 0,  # points = the riskiest link's own URL score, set at runtime
     "msg_urgency": 15,
@@ -107,6 +110,9 @@ ONE_EDIT_MIN_BRAND_LENGTH = 5  # short brands give too many false one-letter mat
 # Never added to a domain that Layer 1 marks as official.
 ML_MAX_POINTS = 30
 ML_MIN_PROBABILITY = 0.5
+# Layer 5: at most this many form targets are looked at per page (a page with hundreds of
+# forms is unusual; the extension also cuts the list to this length).
+MAX_PAGE_FORMS = 10
 NEW_DOMAIN_DAYS = 30
 NEW_CERTIFICATE_DAYS = 7
 
@@ -289,6 +295,15 @@ TEXTS = {
     "ml_model": (
         "Our AI model finds this link's shape similar to known phishing links ({percent}% match).",
         "हमारे AI मॉडल को इस लिंक की बनावट जानी-पहचानी फ़िशिंग लिंक जैसी लगती है ({percent}% मेल)।",
+    ),
+    "page_password_brand": (
+        "This page asks for your password and calls itself '{brand}', "
+        "but it is not that organisation's official website.",
+        "यह पेज आपका पासवर्ड माँगता है और ख़ुद को '{brand}' बताता है, लेकिन यह उसकी आधिकारिक वेबसाइट नहीं है।",
+    ),
+    "page_form_elsewhere": (
+        "A form on this page sends what you type to a different website.",
+        "इस पेज का एक फ़ॉर्म आपकी भरी हुई जानकारी किसी दूसरी वेबसाइट को भेजता है।",
     ),
     "dns_blocked": (
         "Cloudflare's security service has blocked this site as harmful.",

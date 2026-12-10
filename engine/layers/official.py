@@ -3,6 +3,8 @@
 - Host on our allow-list (data/official_domains.json) -> official.
 - Host ending in .bank.in / .gov.in / .nic.in -> official (RBI / government only).
 - Otherwise, a bank or brand name inside the site name -> +60 ("brand on an unofficial site").
+- Or, a brand used as a whole part of the subdomain (sbi.secure-login.example,
+  hdfcbank-kyc.verify.example) -> the same +60. Counted once, whichever is found first.
 """
 
 import json
@@ -46,6 +48,22 @@ def find_brand(label: str) -> str | None:
     return None
 
 
+def find_subdomain_brand(parsed: ParsedURL) -> str | None:
+    """Return a brand used as a WHOLE part of the subdomain, or None.
+
+    The subdomain is split at dots and hyphens, and a part must equal a brand word
+    exactly: "sbi.secure-login" and "hdfcbank-kyc.verify" match, but "sbin" or
+    "kotakmahindra" do not (they only contain a brand). Only call this for a site that
+    is not official: real subdomains like retail.onlinesbi.sbi never get here.
+    """
+    known = brands()
+    for label in parsed.subdomain.lower().split("."):
+        for word in label.split("-"):
+            if word in known:
+                return word
+    return None
+
+
 def is_official(parsed: ParsedURL) -> tuple[bool, Reason | None]:
     host = parsed.host
     if not host or parsed.is_ip:
@@ -69,4 +87,10 @@ def check(parsed: ParsedURL) -> tuple[bool, list[Reason], str | None]:
     brand = find_brand(parsed.domain)
     if brand:
         return False, [make_reason("brand_unofficial", LAYER, brand=brands()[brand])], brand
+    # The brand is not in the site name, but a whole part of the subdomain is a brand.
+    # (The third value stays None: it means "brand in the SITE NAME", which tells
+    # Layer 2 to skip its lookalike check of the site name. That check must still run.)
+    sub_brand = find_subdomain_brand(parsed)
+    if sub_brand:
+        return False, [make_reason("brand_unofficial", LAYER, brand=brands()[sub_brand])], None
     return False, [], None

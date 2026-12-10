@@ -1,0 +1,155 @@
+/* Bharat Demo Bank (FICTIONAL) - an original look made for the PhishSecure demo:
+   deep green and marigold, a plain "BDB" monogram. Not based on any real bank. */
+
+:root {
+  --green: #0b4f3c;
+  --green-2: #126b52;
+  --marigold: #f2a51a;
+  --cream: #fbf7ee;
+  --ink: #1d2a24;
+  --muted: #55645d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--cream);
+}
+
+.demo-strip {
+  padding: 6px 16px;
+  font-size: 13px;
+  text-align: center;
+  color: #fff;
+  background: #444;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 24px;
+  color: #fff;
+  background: var(--green);
+  border-bottom: 4px solid var(--marigold);
+}
+
+.logo {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--green);
+  background: var(--marigold);
+  border-radius: 50%;
+}
+
+.bank-name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.tagline {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  max-width: 920px;
+  margin: 32px auto;
+  padding: 0 16px;
+}
+
+.notice {
+  flex: 1 1 320px;
+  padding: 20px;
+  background: #fff4dc;
+  border-left: 6px solid var(--marigold);
+  border-radius: 8px;
+}
+
+.notice h1 {
+  margin-top: 0;
+  font-size: 22px;
+  color: #8a4b00;
+}
+
+.notice-hi {
+  font-family: "Nirmala UI", "Noto Sans Devanagari", sans-serif;
+  color: var(--muted);
+}
+
+.card {
+  flex: 1 1 320px;
+  padding: 24px;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+}
+
+.card h2 {
+  margin-top: 0;
+  color: var(--green);
+}
+
+label {
+  display: block;
+  margin: 12px 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+input {
+  width: 100%;
+  padding: 10px;
+  font: inherit;
+  border: 1px solid #c9d3ce;
+  border-radius: 8px;
+}
+
+button {
+  width: 100%;
+  margin-top: 20px;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--green-2);
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+input:focus,
+button:focus {
+  outline: 2px solid var(--marigold);
+  outline-offset: 2px;
+}
+
+.demo-message {
+  margin-top: 16px;
+  padding: 10px;
+  background: #eef6f2;
+  border-radius: 8px;
+}
+
+.footer {
+  padding: 16px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--muted);
+}

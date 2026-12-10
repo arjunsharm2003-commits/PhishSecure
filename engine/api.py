@@ -4,7 +4,8 @@ Any web page can try fetch("http://127.0.0.1:8000/..."), so every request is che
   1. Host header must be 127.0.0.1:8000 or localhost:8000 (stops DNS-rebinding attacks).
   2. If an Origin header is sent, it must be our extension's origin (websites always
      send Origin on cross-site POSTs, so they are rejected here).
-  3. /scan, /check-message, /check-email and /pair-check need the secret X-PhishSecure-Token header
+  3. /scan, /check-page, /check-message, /check-email and /pair-check need the secret
+     X-PhishSecure-Token header
      (the pairing token, which the user copies from the app's Settings tab into the extension).
 """
 
@@ -18,7 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from engine import __version__, config, email_check, message_check, scanner
+from engine import __version__, config, email_check, message_check, scanner, scoring
 from engine.layers import intel
 
 log = logging.getLogger(__name__)
@@ -60,6 +61,20 @@ class ScanResponse(BaseModel):
     checked_layers: list[str]
     cached: bool
     elapsed_ms: float
+
+
+class CheckPageRequest(BaseModel):
+    """What content.js read from a loaded page (Layer 5). Nothing else about the page."""
+
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=1, max_length=2048, examples=["http://bdb-netbanking-kyc.test/"])
+    title: str = Field(default="", max_length=300, examples=["Bharat Demo Bank - Login"])
+    has_password: bool = False
+    form_targets: list[Annotated[str, Field(max_length=2048)]] = Field(
+        default_factory=list,
+        max_length=scoring.MAX_PAGE_FORMS,
+        description="Full 'action' addresses of the page's POST forms",
+    )
 
 
 class CheckMessageRequest(BaseModel):
@@ -190,6 +205,14 @@ def scan(body: ScanRequest) -> dict:
     """Score a URL 0-100 and explain why. A plain `def` so FastAPI runs it on a worker
     thread: the network checks inside must not block other requests."""
     return scanner.scan_url(body.url)
+
+
+@app.post("/check-page", response_model=ScanResponse, dependencies=[Depends(require_token)])
+def check_page(body: CheckPageRequest) -> dict:
+    """Layer 5: the URL verdict plus what the loaded page asks for (password box, brand
+    in the title, forms that send data elsewhere). Called by the extension after a page
+    has finished loading. The title and form addresses are not stored or sent anywhere."""
+    return scanner.scan_page(body.url, body.title, body.has_password, body.form_targets)
 
 
 @app.post(

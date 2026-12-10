@@ -34,6 +34,8 @@
     "irctc": "IRCTC",
     "digilocker": "DigiLocker",
     "amazon": "Amazon",
-    "flipkart": "Flipkart"
-  }
+    "flipkart": "Flipkart",
+    "bharatdemobank": "Bharat Demo Bank"
+  },
+  "_fictional": "Bharat Demo Bank is a FICTIONAL bank used only for the demo page (python -m tools.demo_site). Its only official domain is bharatdemobank.example (.example is reserved by RFC 2606 and can never be registered)."
 }

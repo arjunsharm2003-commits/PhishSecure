@@ -6,6 +6,9 @@
  *      PhishSecure engine on this PC (POST http://127.0.0.1:8000/scan) for a verdict.
  *   2. BADGE: shows SAFE / WARN / STOP / OFF / PAIR on the toolbar icon for that tab.
  *   3. BLOCK: if the verdict is "dangerous", it sends the tab to warning.html instead.
+ *   3b. PAGE CHECK (Layer 5): once a page has loaded, it injects content.js to see if
+ *      the page asks for a password or sends a form elsewhere (POST /check-page), and
+ *      blocks it too if that makes the verdict "dangerous".
  *   4. MESSAGES: the popup and the warning page ask it to do things (pair, check a
  *      message, "proceed anyway", ...), and gmail_original.js asks it to check an email
  *      (POST /check-email). It is the ONLY file that talks to the engine.
@@ -213,6 +216,19 @@ async function checkTab(tabId, url, options = { allowBlock: true }) {
     const bypassed = await getBypassedHosts();
     if (!bypassed.includes(hostOf(url))) {
       await showWarningPage(tabId, url);
+      return entry;
+    }
+  }
+  // Layer 5: if the page finished loading BEFORE this answer arrived (a slow first-time
+  // check), onCompleted has already fired and skipped it, so start the page check now.
+  if (options.allowBlock && entry.state === "ok") {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (tab.status === "complete" && tab.url === url) {
+        await checkPage(tabId, url);
+      }
+    } catch (error) {
+      // The tab was closed.
     }
   }
   return entry;
@@ -266,6 +282,83 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
   if (changeInfo.url && !(await alreadyHandled(tabId, changeInfo.url))) {
     checkTab(tabId, changeInfo.url);
   }
+});
+
+// =====================================================================
+// 4b. Layer 5: the page check, after the page has loaded
+// =====================================================================
+
+/** Did the engine mark this URL as an official site (Layer 1)? Then skip the page check. */
+function isOfficialResult(result) {
+  return result.reasons.some((r) => r.code === "official_site" || r.code === "official_suffix");
+}
+
+/**
+ * Read the loaded page with content.js and ask the engine (POST /check-page) whether
+ * what the page asks for changes the verdict. Runs once per finished page load.
+ */
+async function checkPage(tabId, url) {
+  const entry = await getTabEntry(tabId);
+  // Only when we already have a URL verdict for exactly this page, it isn't already
+  // "dangerous" (then the warning page is showing), and it isn't an official site.
+  if (!entry || entry.url !== url || entry.state !== "ok") {
+    return;
+  }
+  if (entry.result.verdict === "dangerous" || isOfficialResult(entry.result)) {
+    return;
+  }
+
+  let facts;
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] },
+      files: ["content.js"],
+    });
+    facts = results && results[0] ? results[0].result : null;
+  } catch (error) {
+    return; // e.g. the Chrome Web Store or an error page: scripts are not allowed there
+  }
+  // Nothing to judge: no password box and no form sending data anywhere.
+  if (!facts || (!facts.hasPassword && facts.formTargets.length === 0)) {
+    return;
+  }
+
+  const answer = await callEngine("/check-page", {
+    method: "POST",
+    body: {
+      url: url.slice(0, 2048),
+      title: String(facts.title || "").slice(0, 300),
+      has_password: Boolean(facts.hasPassword),
+      form_targets: facts.formTargets.slice(0, 10).map((t) => String(t).slice(0, 2048)),
+    },
+    timeoutMs: TIMEOUTS.scan,
+  });
+  if (answer.state !== "ok") {
+    return; // engine off or slow: keep the URL verdict, never block
+  }
+  // Still on this page? (same "stale answer" rule as checkTab)
+  const current = await getTabEntry(tabId);
+  if (!current || current.url !== url) {
+    return;
+  }
+  const updated = { url, state: "ok", result: answer.data };
+  await setTabEntry(tabId, updated);
+  await showBadge(tabId, updated);
+
+  if (answer.data.verdict === "dangerous") {
+    const bypassed = await getBypassedHosts();
+    if (!bypassed.includes(hostOf(url))) {
+      await showWarningPage(tabId, url);
+    }
+  }
+}
+
+// (d) The main page has finished loading (HTML parsed, images loaded): check it.
+chrome.webNavigation.onCompleted.addListener((details) => {
+  if (details.frameId !== 0 || !isCheckableUrl(details.url)) {
+    return;
+  }
+  checkPage(details.tabId, details.url);
 });
 
 // Right after install: until the user pairs, show a grey "PAIR" badge on every tab.

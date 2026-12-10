@@ -114,10 +114,32 @@ Notes
 - The ML model is unreliable on endings it never saw (`.example`): `https://library.college-mail.example/my-loans` got +30 (99%). The clean fixture uses `https://collegemail.example/loans` (0). Tests stub the model.
 - Gmail's "Show original" HTML is not documented by Google; if the banner says it can't find the email text, Gmail changed the page.
 
-## Phase 7: Finishing
-- [ ] Layer 5 page check
-- [ ] "Protect my whole PC" DNS switch
-- [ ] Scareware lock detector (only if confirmed)
-- [ ] `data/test_urls.csv` + full tests
-- [ ] Fictional "Bharat Demo Bank" demo page
-- [ ] README update
+## Phase 7a: Finishing (page check, demo, test set, benchmarks, README)
+- [x] Layer 5 page check (`engine/layers/page.py`): password box + brand in the page title on a non-official site +30; a form that POSTs to another registered domain +15 (counted once per page). Official sites (Layer 1) are never checked. Points + EN/HI texts in `engine/scoring.py`. The other site's name is left out of the reason text, so no new page data can reach Gemini
+- [x] Brand in title: short brands (<= 4 letters) only as a whole word ("Praxis" is not "Axis"); longer brands also match with spaces removed ("Bharat Demo Bank" -> `bharatdemobank`)
+- [x] `POST /check-page` (same token / Origin / Host checks; title <= 300 chars, <= 10 form targets, extra fields rejected) -> `scanner.scan_page()`: URL verdict (usually cached) + page reasons, re-scored. Not cached (the page can change); title and form addresses are not stored. Not-safe results go to History
+- [x] `extension/content.js`: reads only the title, "is there a password box" and the POST forms' full action addresses. Injected by `background.js` with `chrome.scripting.executeScript` on `webNavigation.onCompleted` (main frame), only when the URL verdict is in, not dangerous and not official. Also started when a slow URL verdict arrives after the page already finished loading. Dangerous -> warning page (the "Proceed anyway" bypass still applies). **No manifest permission added** (`scripting` + `<all_urls>` were already declared); not added to `content_scripts` either. Manifest version 0.7.0
+- [x] Fictional brand: `"bharatdemobank": "Bharat Demo Bank"` in `data/brands.json`; its only official domain is `bharatdemobank.example` (reserved, RFC 2606)
+- [x] Demo page `demo/bharat_demo_bank/` (original green/marigold design, "BDB" monogram, a "Fictional demo page" strip; form posts to `https://bdb-secure-verify.example/collect`, `demo.js` cancels the submit). `python -m tools.demo_site [--chrome]` serves it on 127.0.0.1:8080 only; `--chrome` opens a separate Chrome profile with `--host-resolver-rules` mapping `bdb-netbanking-kyc.test` and `netbanking.bharatdemobank.example` to it (no admin, no system change). Hosts-file alternative in README
+- [x] Demo scores: `http://bdb-netbanking-kyc.test/verify-account/login` URL alone = 30 rules (+ ML ~28 with the model) -> WARN; after the page loads +30 +15 -> 75 without ML / 100 with ML -> warning page. `http://netbanking.bharatdemobank.example/` = official -> SAFE, page check skipped
+- [x] `data/test_urls.csv`: 40 URLs (20 real legitimate sites on official domains; 20 phishing-style on `.example` / `.test` / `.invalid` names and RFC 5737 documentation IPs, never real phishing). `tests/test_url_accuracy.py` runs L1 + L2 (+ L3 if the model exists), prints the table and saves `ml/results/test_urls_results.csv` (+ per-URL `test_urls_detail.csv`). Rules: accuracy 0.95, precision 1.0, recall 0.90, F1 0.947 (TP 18, FP 0, TN 20, FN 2) after the subdomain-brand fix below (was 0.925 / 1.0 / 0.85 / 0.919, FN 3). Rules + ML: 1.0 on all four
+- [x] `docs/benchmarks.md`: measured on this laptop (Ryzen 5 5600H). `/scan` 222 ms uncached / 12 ms cached (median of 20), model 155 KB, load 136-162 ms (+1.2-1.5 s scikit-learn import), predict ~1 ms, SHA-256 1 GB 1.10 s, idle RAM 124 MB working set, 167 tests (173 after the subdomain fix)
+- [x] README rewritten: install, run, load + pair the extension, demo steps, demo page, commands (all `python -m`)
+- [x] Fix (found by the accuracy test): a brand used as a whole subdomain label or hyphen-separated word on an unofficial site (`sbi.secure-login.example`, `hdfcbank.verify-kyc.example`, `sbi-kyc.portal.example`) now gets Layer 1's `brand_unofficial` +60 (`official.find_subdomain_brand`). Exact words only: `sbin`, `kotakmahindra`, `praxis` are not matched. Official domains and their subdomains are checked first and stay official. Layer 2's looser `brand_in_subdomain` +10 is skipped when this fires (no double count), and Layer 2 still checks the site name for lookalikes (`sbi.icicbank.example` gets both). `login.axisbank.verify-account.example` went from 25 (missed) to 75
+- [x] Tests (`python -m pytest -q`, 173 pass) and lint (`python -m ruff`) pass
+- [ ] Founder reviewed the `data/official_domains.json` recommendations (see the Phase 7a report; nothing was deleted)
+- [ ] Founder restarted `python -m engine`, reloaded the extension (0.7.0) and ran the demo page
+
+Notes
+- The rules + ML score of 1.0 is flattering: the model gives high phishing scores to almost any URL on an ending it never saw (`.example`, `.test`), and all phishing rows use such endings (the only safe choice). Quote the rules-only row as the honest figure, and the ML numbers from `ml/results/metrics.json`.
+- The rules now miss 2 phishing rows on purpose: two "no brand, few signs" pages (15 each). Layers 3-5 exist for these.
+- Possible false positive of the subdomain rule: a real third-party site that puts a brand word in a subdomain (e.g. a support portal like `<brand>.helpdesk-vendor.com`) now scores 60 (suspicious) instead of 10. Add such a domain to `data/official_domains.json` only after verifying it.
+- The page check runs once when the page has finished loading. A password box added later by the page's scripts (single-page apps) is not seen. Pages Chrome doesn't let extensions script (Chrome Web Store, error pages) are skipped.
+- Reload the extension (0.7.0) and restart `python -m engine` after pulling: the running app has no `/check-page`, and the extension simply keeps the URL verdict until it does.
+
+## Phase 7b: still to do
+- [ ] "Protect my whole PC" DNS switch (not built in 7a, on founder instruction)
+
+## Future scope
+- Scareware lock detector (founder decision 2026-12-10: not built). Would detect fake "your PC is infected" pages that trap the user (fullscreen + keyboard lock, repeated alert/confirm dialogs, Back-button hijack, `beforeunload` traps, "call support" text with a phone number) and close the tab when 2 or more signals fire.
+- Page check for password boxes that appear after loading (a MutationObserver in `content.js`).

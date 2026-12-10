@@ -3,12 +3,14 @@
 cache -> L1 official -> L2 lookalike + L2b hidden URLs -> (stop if dangerous)
       -> L4a DNS -> L3 ML model -> L4b feeds -> L4c domain info (only if 30-69)
       -> explanation   (order from docs/PRD.md section 3)
+
+scan_page() adds Layer 5 (the page check) once the page has loaded in Chrome.
 """
 
 import time
 
 from engine import config, db, explain, scoring
-from engine.layers import intel, lookalike, ml_model, official, url_payloads
+from engine.layers import intel, lookalike, ml_model, official, page, url_payloads
 from engine.scoring import Reason, make_reason, total_score, verdict_for
 from engine.url_utils import ParsedURL, parse_url
 
@@ -156,5 +158,39 @@ def scan_url(raw_url: str) -> dict:
     # History tab: only warnings are recorded (not every safe site the user visits).
     if verdict != "safe":
         db.add_history("url", parsed.normalized, verdict, score, result["reasons"])
+    result["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 2)
+    return result
+
+
+def scan_page(raw_url: str, title: str, has_password: bool, form_targets: list[str]) -> dict:
+    """Layer 5: the URL verdict (usually cached by the /scan a moment earlier) plus what
+    the loaded page asks for. Returns the same shape as scan_url().
+
+    The page result is NOT cached: the same address can show a different page later.
+    The title and form addresses are used here only; they are never stored or sent.
+    """
+    started = time.perf_counter()
+    url_result = scan_url(raw_url)
+    parsed = parse_url(raw_url)
+    page_reasons = page.check(parsed, title, has_password, form_targets)
+
+    result = dict(url_result)
+    result["checked_layers"] = [*url_result["checked_layers"], page.LAYER]
+    if page_reasons:
+        # Rebuild the score from the URL reasons + the page reasons.
+        reasons = [Reason(**r) for r in url_result["reasons"] if r["code"] != "no_warning_signs"]
+        reasons += page_reasons
+        reasons.sort(key=lambda r: r.points, reverse=True)
+        score = total_score(reasons)
+        verdict = verdict_for(score)
+        result.update(
+            score=score,
+            verdict=verdict,
+            reasons=[r.to_dict() for r in reasons],
+            explanation=explain.explain(result["domain"], verdict, reasons),
+            cached=False,
+        )
+        if verdict != "safe":
+            db.add_history("url", parsed.normalized, verdict, score, result["reasons"])
     result["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 2)
     return result

@@ -9,7 +9,7 @@ import unicodedata
 from rapidfuzz.distance import OSA
 
 from engine import scoring
-from engine.layers.official import brands, find_brand
+from engine.layers.official import brands, find_brand, find_subdomain_brand
 from engine.scoring import Reason, make_reason
 from engine.url_utils import ParsedURL
 
@@ -79,7 +79,10 @@ def check(parsed: ParsedURL, brand_already_found: bool) -> list[Reason]:
                 reasons.append(make_reason("punycode", LAYER))
             if parsed.suffix.split(".")[-1] in scoring.RISKY_TLDS:
                 reasons.append(make_reason("risky_tld", LAYER, tld=parsed.suffix.split(".")[-1]))
-            if not brand_already_found and parsed.subdomain:
+            # Skipped when Layer 1 already gave +60 for a whole-word brand in the
+            # subdomain (find_subdomain_brand): the same fact must not count twice.
+            # This +10 rule is looser (e.g. "sbin" starts with "sbi") and stays for those.
+            if not brand_already_found and parsed.subdomain and not find_subdomain_brand(parsed):
                 for part in parsed.subdomain.split("."):
                     brand = find_brand(part)
                     if brand:

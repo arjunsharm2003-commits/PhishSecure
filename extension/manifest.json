@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PhishSecure Browser Companion",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Checks every website with the PhishSecure app on your PC before it loads, and explains the verdict in English and Hindi.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAulHE6XohoE9VASp8bJ/LwTNuASnQyJochmUEBVPDnUcyQ8r59vKwHuCsEElMrGZezpcRXjTZpcZwdvk5Yf4RxHCTPEqngPKXdLKyl8UWWd8tyafcP+zVIWI8wKDKucN00EhDsfLs0uMAgSd2w//8ju+6vPWrk2t90LyTnX7zJIk0179wXCRvZjT+cP4TavDYRGKU2Iig9wZZKynJ17WYWD5GnuUXxRbUaYd/LprFHYsbPu2Puu2lUtOjQPsPgikC+Z0EZU/d92ZZiVGKkk54PdyJjvjZCoqLCxtEmZyFVCcaIE7PJ90XqScjDwD9devOtDmkrkWU2adYkce+PSIFrwIDAQAB",
   "permissions": ["webNavigation", "tabs", "storage", "scripting"],
