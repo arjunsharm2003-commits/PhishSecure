@@ -94,3 +94,49 @@ def test_real_model_does_not_flag_normal_pages_with_a_path(url):
     model = _real_model()
     probability = model.predict_proba([url_features(url)])[0][1]
     assert ml_model.points_for(probability) == 0, f"{url} scored {probability:.2f}"
+
+
+# --- the ML-alone cap (engine/scoring.py ML_ALONE_MAX_POINTS) ----------------------
+def test_ml_alone_never_makes_a_normal_site_suspicious(monkeypatch):
+    # A long random chat ID on a normal domain: the model is 100% sure, no other layer agrees.
+    use_fake_model(monkeypatch, 1.0)
+    result = scanner.scan_url("https://claude.ai/chat/3f9a1c2e-7b4d-4e8a-9c1f-5d2b6a8e0f47")
+    ml_reasons = [r for r in result["reasons"] if r["code"] == "ml_model"]
+    assert ml_reasons[0]["points"] == scoring.ML_ALONE_MAX_POINTS == 29
+    assert "100%" in ml_reasons[0]["text_en"]  # the reason text is kept
+    assert result["score"] == 29
+    assert result["verdict"] == "safe"
+
+
+def test_sbi_lookalike_is_still_dangerous(monkeypatch):
+    use_fake_model(monkeypatch, 1.0)
+    result = scanner.scan_url("http://sbi-kyc-update.in/login")
+    assert result["verdict"] == "dangerous"
+
+
+def test_ml_keeps_full_points_when_another_layer_agrees(monkeypatch):
+    from tools import demo_site
+
+    use_fake_model(monkeypatch, 1.0)
+    result = scanner.scan_url(demo_site.PHISHING_URL)  # rules alone give 30
+    ml_reasons = [r for r in result["reasons"] if r["code"] == "ml_model"]
+    assert ml_reasons[0]["points"] == scoring.ML_MAX_POINTS
+    assert result["score"] == 60
+
+
+def test_demo_bank_login_page_is_still_dangerous(client, token, monkeypatch):
+    from engine import config
+    from tools import demo_site
+
+    use_fake_model(monkeypatch, 1.0)
+    headers = {config.TOKEN_HEADER: token}
+    body = {
+        "url": demo_site.PHISHING_URL,
+        "title": "Bharat Demo Bank | Net Banking Login",
+        "has_password": True,
+        "form_targets": ["https://bdb-secure-verify.example/collect"],
+    }
+    result = client.post("/check-page", json=body, headers=headers).json()
+    assert result["verdict"] == "dangerous"
+    ml_reasons = [r for r in result["reasons"] if r["code"] == "ml_model"]
+    assert ml_reasons[0]["points"] == scoring.ML_MAX_POINTS

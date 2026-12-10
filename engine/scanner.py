@@ -92,7 +92,9 @@ def _intel_layers(parsed: ParsedURL, reasons: list[Reason], is_official: bool) -
         checked.append("L4b Safe Browsing: skipped (no key)")
 
     # L4c: domain info, only when the verdict is still undecided (30-69).
-    score = total_score(reasons)
+    # Raw sum here (no ML-alone cap): if the model alone gives 30, the domain-age check
+    # still runs, so a brand-new domain can add its points as before.
+    score = sum(r.points for r in reasons)
     if not is_official and not parsed.is_ip and scoring.SAFE_BELOW <= score < scoring.DANGEROUS_AT:
         checked.append("L4c domain info")
         age = intel.domain_age_days(parsed.registered_domain)
@@ -131,6 +133,7 @@ def scan_url(raw_url: str) -> dict:
         return cached
 
     reasons, checked = assess_url(parsed)
+    reasons = scoring.apply_ml_alone_cap(reasons)  # so the shown points match the score
     score = total_score(reasons)
     verdict = verdict_for(score)
     if not reasons:
@@ -179,6 +182,12 @@ def scan_page(raw_url: str, title: str, has_password: bool, form_targets: list[s
     if page_reasons:
         # Rebuild the score from the URL reasons + the page reasons.
         reasons = [Reason(**r) for r in url_result["reasons"] if r["code"] != "no_warning_signs"]
+        if any(r.code == "ml_model" for r in reasons):
+            # The URL result may hold the model's points capped at 29 (ML alone). Now that
+            # the page check adds points too, ask the model again (offline) for its full
+            # points, as the ML-alone cap no longer applies.
+            reasons = [r for r in reasons if r.code != "ml_model"]
+            reasons += ml_model.check(parsed, is_official=False)
         reasons += page_reasons
         reasons.sort(key=lambda r: r.points, reverse=True)
         score = total_score(reasons)

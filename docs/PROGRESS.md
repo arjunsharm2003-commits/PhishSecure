@@ -161,3 +161,9 @@ Notes
 ## Future scope
 - Scareware lock detector (founder decision 2026-12-10: not built). Would detect fake "your PC is infected" pages that trap the user (fullscreen + keyboard lock, repeated alert/confirm dialogs, Back-button hijack, `beforeunload` traps, "call support" text with a phone number) and close the tab when 2 or more signals fire.
 - Page check for password boxes that appear after loading (a MutationObserver in `content.js`).
+
+## Decision 2026-12-10: the ML model alone can never make a URL suspicious
+- Seen in History: `https://claude.ai/chat/<id>` scored Suspicious 30/100 from Layer 3 alone ("100% match"), with no other signal. The model only judges a link's shape, and a long random ID on a normal site looks like phishing to it.
+- Rule (`engine/scoring.py`, `ML_ALONE_MAX_POINTS = SAFE_BELOW - 1` = 29, applied in `apply_ml_alone_cap()` inside `total_score()`): if no other layer added points, the ML points are capped at 29 (reason text kept), so the verdict stays safe. If any other layer added points, the model keeps its full points (up to +30) as before.
+- The L4c domain-age gate still uses the raw sum, so an ML-only 30 still triggers the domain-age check (a brand-new domain adds its points as before). Layer 5 (`scan_page`) asks the model again for its full points when the page check adds points.
+- Tests: long random-ID URL on a normal domain stays safe (29); `http://sbi-kyc-update.in/login` still dangerous; the Bharat Demo Bank login page still dangerous (ML keeps +30). `test_urls` accuracy re-run: unchanged (rules 0.95, rules+ML 1.0, 0 FP), since every ML-flagged phishing row also has rule points. 207 tests pass, ruff clean.

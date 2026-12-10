@@ -4,7 +4,7 @@ Numbers come from docs/PRD.md section 3. Each point added to a score is a Reason
 with an English and a Hindi sentence, so every verdict can be explained.
 """
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 # --- Verdict thresholds ----------------------------------------------------
 SAFE_BELOW = 30  # score < 30  -> safe
@@ -110,6 +110,12 @@ ONE_EDIT_MIN_BRAND_LENGTH = 5  # short brands give too many false one-letter mat
 # Never added to a domain that Layer 1 marks as official.
 ML_MAX_POINTS = 30
 ML_MIN_PROBABILITY = 0.5
+# The ML model ALONE can never make a URL suspicious. If no other layer added points,
+# the model's points are capped at 29 (one below SAFE_BELOW), so the verdict stays "safe".
+# Why: the model judges only the link's shape, and long random IDs on normal sites
+# (e.g. https://claude.ai/chat/<id>) can look "100% phishing" to it. If any other layer
+# added points, the model keeps its full points (up to ML_MAX_POINTS).
+ML_ALONE_MAX_POINTS = SAFE_BELOW - 1
 # Layer 5: at most this many form targets are looked at per page (a page with hundreds of
 # forms is unusual; the extension also cuts the list to this length).
 MAX_PAGE_FORMS = 10
@@ -547,9 +553,25 @@ def make_reason(code: str, layer: str, points: int | None = None, **details) -> 
     )
 
 
+def apply_ml_alone_cap(reasons: list[Reason]) -> list[Reason]:
+    """If the ML model is the ONLY reason with points, cap it at ML_ALONE_MAX_POINTS.
+
+    Returns a new list (the model's reason text is kept, only its points change).
+    If any other reason added points, the list is returned unchanged.
+    """
+    others_added_points = any(r.points > 0 for r in reasons if r.code != "ml_model")
+    if others_added_points:
+        return list(reasons)
+    return [
+        replace(r, points=min(r.points, ML_ALONE_MAX_POINTS)) if r.code == "ml_model" else r
+        for r in reasons
+    ]
+
+
 def total_score(reasons: list[Reason]) -> int:
-    """Add up the points and cap at MAX_SCORE."""
-    return max(0, min(MAX_SCORE, sum(r.points for r in reasons)))
+    """Add up the points (ML-alone cap applied) and cap at MAX_SCORE."""
+    points = sum(r.points for r in apply_ml_alone_cap(reasons))
+    return max(0, min(MAX_SCORE, points))
 
 
 def verdict_for(score: int) -> str:
