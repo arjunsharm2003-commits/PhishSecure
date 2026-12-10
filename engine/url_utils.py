@@ -32,6 +32,7 @@ class ParsedURL:
     subdomain: str  # "www" in www.example.co.in
     domain: str  # "example": the registered site name
     suffix: str  # "co.in"
+    suffix_known: bool  # False when the ending is not in the Public Suffix List (e.g. ".example")
     registered_domain: str  # "example.co.in"
     path_query: str  # "/login?x=1"
     words: list[str]  # lowercase words from the whole URL, for keyword checks
@@ -75,8 +76,15 @@ def parse_url(raw: str) -> ParsedURL:
     if host and not is_ip:
         ext = _EXTRACT(host)
         subdomain, domain, suffix = ext.subdomain, ext.domain, ext.suffix
+        suffix_known = bool(suffix)
+        if not suffix and "." in host:
+            # Ending not in the Public Suffix List (e.g. the reserved test endings .example
+            # and .test used by our fictional demo domains): treat the last part as the
+            # ending, so "mail.demo-bank.example" -> site name "demo-bank", ending "example".
+            labels = host.split(".")
+            subdomain, domain, suffix = ".".join(labels[:-2]), labels[-2], labels[-1]
     else:
-        subdomain, domain, suffix = "", host, ""
+        subdomain, domain, suffix, suffix_known = "", host, "", False
     registered = f"{domain}.{suffix}" if suffix else domain
 
     path_query = parts.path or "/"
@@ -101,6 +109,7 @@ def parse_url(raw: str) -> ParsedURL:
         subdomain=subdomain,
         domain=domain,
         suffix=suffix,
+        suffix_known=suffix_known,
         registered_domain=registered,
         path_query=path_query,
         words=words,

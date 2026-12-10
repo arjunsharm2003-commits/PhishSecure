@@ -7,7 +7,8 @@
  *   2. BADGE: shows SAFE / WARN / STOP / OFF / PAIR on the toolbar icon for that tab.
  *   3. BLOCK: if the verdict is "dangerous", it sends the tab to warning.html instead.
  *   4. MESSAGES: the popup and the warning page ask it to do things (pair, check a
- *      message, "proceed anyway", ...). It is the ONLY file that talks to the engine.
+ *      message, "proceed anyway", ...), and gmail_original.js asks it to check an email
+ *      (POST /check-email). It is the ONLY file that talks to the engine.
  *
  * Two MV3 rules shape this file:
  *   - The service worker is shut down after ~30 s of inactivity, and all JavaScript
@@ -280,9 +281,41 @@ chrome.runtime.onInstalled.addListener(async () => {
 // =====================================================================
 // 5. Messages from the popup and the warning page
 // =====================================================================
-// Pages send { type: "...", ... } with chrome.runtime.sendMessage. Only our own
-// extension pages can do this (we declare no "externally_connectable" and no
-// content script yet), and "proceed" is also checked to come from warning.html.
+// Pages send { type: "...", ... } with chrome.runtime.sendMessage. Websites can't send
+// us messages (we declare no "externally_connectable"). Two kinds of sender:
+//   - our own pages (popup.html, warning.html): every message type below;
+//     "proceed", "goBack" and "warningData" are also checked to come from warning.html.
+//   - our content script on Gmail's "Show original" page: ONLY "checkEmail".
+
+/** Is this message from one of our own extension pages (popup or warning page)? */
+function isFromOurPages(sender) {
+  return (
+    sender.id === chrome.runtime.id &&
+    Boolean(sender.url) &&
+    sender.url.startsWith(chrome.runtime.getURL(""))
+  );
+}
+
+/**
+ * Is this message from gmail_original.js, running in a tab on Gmail's "Show original"
+ * page (host mail.google.com, address contains view=om)? We check the tab's real URL
+ * that Chrome reports, not anything the message itself claims.
+ */
+function isFromGmailOriginal(sender) {
+  if (sender.id !== chrome.runtime.id || !sender.tab || !sender.url) {
+    return false;
+  }
+  try {
+    const page = new URL(sender.url);
+    return (
+      page.protocol === "https:" &&
+      page.hostname === "mail.google.com" &&
+      page.searchParams.get("view") === "om"
+    );
+  } catch (error) {
+    return false;
+  }
+}
 
 /** Is this message from our warning page (and not, say, the popup)? */
 function isFromWarningPage(sender) {
@@ -351,6 +384,23 @@ async function stateForTab(tabId, url) {
 
 /** Handle one message. Returns the reply (or undefined for no reply). */
 async function handleMessage(message, sender) {
+  // The Gmail content script may ask for exactly one thing: an email check.
+  if (message.type === "checkEmail") {
+    if (!isFromGmailOriginal(sender)) {
+      return null;
+    }
+    const raw = String(message.raw || "").slice(0, 1000000); // API limit: 1 MB
+    return callEngine("/check-email", {
+      method: "POST",
+      body: { raw },
+      timeoutMs: TIMEOUTS.email,
+    });
+  }
+  // Everything else is only for our own pages (popup, warning page).
+  if (!isFromOurPages(sender)) {
+    return null;
+  }
+
   switch (message.type) {
     case "status":
       return engineStatus();

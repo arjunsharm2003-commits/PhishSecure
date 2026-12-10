@@ -60,6 +60,20 @@ POINTS = {
     "vt_few_detections": 40,  # 1 to VT_MALICIOUS_AT - 1 engines flag it
     "file_source_url": 0,  # points = the download page's own URL score, set at runtime
     "trusted_by_user": 0,  # the user restored this exact file from quarantine before
+    # Layer 7: email check. PROPOSED values (Phase 6): the PRD gives no numbers, so the
+    # founder should confirm or adjust these.
+    "email_spf_fail": 20,  # sent from a server the sender's domain has not approved
+    "email_spf_softfail": 10,  # the domain "doesn't fully vouch" for that server
+    "email_dkim_fail": 20,  # the digital seal (signature) is broken
+    "email_dmarc_fail": 30,  # failed the domain's own anti-forgery policy: strongest sign
+    "email_reply_to_mismatch": 20,  # replies go to a different domain than the sender's
+    "email_return_path_mismatch": 10,  # bounce address differs (common in bulk mail: low)
+    "email_brand_name": 40,  # "SBI Alerts" as the name, but not an official SBI address
+    "email_sender_domain": 0,  # points = the sender domain's own L1+L2 score, set at runtime
+    "email_auth_pass": 0,  # information: passed the security checks
+    "email_auth_missing": 0,  # information: no check results in the pasted headers
+    "email_hops": 0,  # information: how many mail servers it passed through
+    "email_no_hops": 0,  # information: no Received headers at all
     # Shown when nothing else was found
     "no_warning_signs": 0,
 }
@@ -187,6 +201,7 @@ MESSAGE_PATTERNS = {
     ],
 }
 MAX_MESSAGE_LINKS = 5  # links checked per message (each goes through the URL layers)
+MAX_EMAIL_LINKS = 5  # links checked per email (the first link of each different site)
 
 # --- Download guard (Layer 6) ------------------------------------------------
 # A dangerous file (score >= DANGEROUS_AT) is quarantined; suspicious ones only get a toast.
@@ -374,6 +389,58 @@ TEXTS = {
         "You restored this exact file from quarantine earlier, so it is trusted.",
         "आपने यही फ़ाइल पहले क्वारंटीन से वापस की थी, इसलिए इस पर भरोसा किया गया है।",
     ),
+    # Layer 7: email check (plain words, no "SPF/DKIM" jargon: docs/design-system.md)
+    "email_spf_fail": (
+        "It was sent from a mail server that {domain} has not approved.",
+        "यह ऐसे मेल सर्वर से भेजा गया है जिसे {domain} ने मंज़ूरी नहीं दी है।",
+    ),
+    "email_spf_softfail": (
+        "{domain} does not fully vouch for the mail server that sent it.",
+        "{domain} इसे भेजने वाले मेल सर्वर की पूरी तरह पुष्टि नहीं करता।",
+    ),
+    "email_dkim_fail": (
+        "Its digital seal is broken, so it may be fake or may have been changed on the way.",
+        "इसकी डिजिटल मुहर टूटी हुई है, इसलिए यह नकली हो सकता है या रास्ते में बदला गया हो सकता है।",
+    ),
+    "email_dmarc_fail": (
+        "It failed {domain}'s own anti-forgery check: a strong sign the sender is faked.",
+        "यह {domain} की अपनी नकल-रोधी जाँच में फ़ेल हुआ: यह नकली भेजने वाले का पक्का संकेत है।",
+    ),
+    "email_reply_to_mismatch": (
+        "If you reply, your answer goes to {reply_domain}, not to the sender's {from_domain}.",
+        "जवाब देने पर आपका जवाब {reply_domain} पर जाएगा, भेजने वाले के {from_domain} पर नहीं।",
+    ),
+    "email_return_path_mismatch": (
+        "Its hidden return address uses {return_domain}, not the sender's {from_domain}.",
+        "इसका छिपा हुआ वापसी पता {return_domain} है, भेजने वाले का {from_domain} नहीं।",
+    ),
+    "email_brand_name": (
+        "The sender's name says '{brand}', but it comes from {domain}, which is not "
+        "{brand}'s official address.",
+        "भेजने वाले के नाम में '{brand}' लिखा है, लेकिन यह {domain} से आया है, जो {brand} का "
+        "आधिकारिक पता नहीं है।",
+    ),
+    "email_sender_domain": (
+        "The sender's address ({domain}) has warning signs (score {score}). {top_en}",
+        "भेजने वाले के पते ({domain}) में खतरे के संकेत हैं (स्कोर {score})। {top_hi}",
+    ),
+    "email_auth_pass": (
+        "It passed the security checks for the sender's address ({domain}).",
+        "यह भेजने वाले के पते ({domain}) की सुरक्षा जाँच में पास हुआ।",
+    ),
+    "email_auth_missing": (
+        "We couldn't find the sender security check results. Paste the full headers "
+        "(in Gmail: More > Show original).",
+        "भेजने वाले की सुरक्षा जाँच के नतीजे नहीं मिले। पूरे हेडर पेस्ट करें (Gmail में: More > Show original)।",
+    ),
+    "email_hops": (
+        "It passed through {count} mail server(s) on the way; the first was {first}.",
+        "यह रास्ते में {count} मेल सर्वर से होकर आया; पहला सर्वर {first} था।",
+    ),
+    "email_no_hops": (
+        "The headers list no mail servers, so we couldn't trace where it came from.",
+        "हेडर में कोई मेल सर्वर नहीं है, इसलिए यह पता नहीं चल सका कि यह कहाँ से आया।",
+    ),
     "no_warning_signs": (
         "No warning signs were found.",
         "कोई खतरे का संकेत नहीं मिला।",
@@ -416,6 +483,18 @@ FILE_VERDICT_TEXTS = {
     "dangerous": (
         "This file looks harmful, so PhishSecure moved it to quarantine.",
         "यह फ़ाइल हानिकारक लगती है, इसलिए PhishSecure ने इसे क्वारंटीन में रख दिया है।",
+    ),
+}
+# Email verdicts: same thresholds and words as websites (English, Hindi).
+EMAIL_VERDICT_TEXTS = {
+    "safe": ("This email looks safe.", "यह ईमेल सुरक्षित लगता है।"),
+    "suspicious": (
+        "Be careful: this email looks suspicious. Don't click its links or reply with any details.",
+        "सावधान रहें: यह ईमेल संदिग्ध लगता है। इसके लिंक न खोलें और जवाब में कोई जानकारी न दें।",
+    ),
+    "dangerous": (
+        "This looks like a fake email: do not click its links, open its attachments or reply.",
+        "यह नकली ईमेल लगता है: इसके लिंक न खोलें, अटैचमेंट न खोलें और जवाब न दें।",
     ),
 }
 # Words used inside the msg_link reason for the link's own verdict (English, Hindi).

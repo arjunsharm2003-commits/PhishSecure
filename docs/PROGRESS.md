@@ -85,8 +85,34 @@ Notes
 - `scripting` permission is declared now (tech-stack list) but only used from Phase 7 (`content.js`).
 
 ## Phase 6: Email check (Layer 7)
-- [ ] Paste headers / open `.eml` in the app
-- [ ] Gmail "Show original" banner
+- [x] `engine/email_check.py` (stdlib `email`, policy=default): headers only or a whole email; never rendered. No From address -> `NotAnEmail` (API 400 `not_an_email`)
+- [x] Sender checks from the **top** `Authentication-Results` header only (a scammer can add fake ones lower down); comments `( ... )` ignored; one passing DKIM signature is enough; `Received-SPF` used when SPF is missing
+- [x] From vs Reply-To vs Return-Path compared by registered domain; brand in the display name ("SBI Alerts") on a non-official domain; sender domain through Layers 1 + 2 (offline); Received hops (count + first server, information only)
+- [x] Body links (HTML `href` + plain text, attachments skipped) through Layers 1-4, first link of each site, max 5; the riskiest adds its own score (same as the message checker, now shared via `message_check.check_links` / `link_reason`)
+- [x] Email points in `engine/scoring.py` (founder-approved, Phase 6; the PRD gives no numbers): SPF fail +20, SPF softfail +10, DKIM fail +20, DMARC fail +30, Reply-To on another domain +20, Return-Path on another domain +10, brand in sender name on a wrong domain +40, sender domain = its own L1+L2 score. Plain-language EN + HI texts (no "SPF/DKIM" jargon)
+- [x] `POST /check-email` (token + Origin + Host checks, body `raw` <= 1 MB). Gemini gets only our reason sentences (they name domains), never the email, subject or addresses
+- [x] History: not-safe emails only, stored as "Email: from <domain>" + reasons. History tab now re-reads the list every time it is clicked (Gmail checks arrive from the API thread)
+- [x] App Email check tab: paste box (with a Gmail "Show original" hint), "Check email", "Open .eml file…" (read only, 1 MB limit), result card with chip, EN + HI explanation, all reasons. Message and email results share one card builder
+- [x] Gmail banner: `extension/gmail_original.js` + `gmail_banner.css`, content script only on `https://mail.google.com/*` with `view=om` in the address. Reads `<pre id="raw_message_text">` (fallback: longest `<pre>` containing "From:"), waits with a MutationObserver (max 10 s, no polling), sends it to `background.js` -> `POST /check-email` (15 s timeout). States: checking / result / not paired / engine offline / not an email. Close button, top 3 reasons + "Show more"
+- [x] `background.js`: `checkEmail` accepted only from a tab whose real URL is `mail.google.com` with `view=om`; content scripts can send nothing else (all other messages need our own extension pages)
+- [x] Fixtures (fictional domains only, documentation IPs): `tests/fixtures/spoofed_sbi_alerts.eml` (dangerous, 100) and `tests/fixtures/clean_email.eml` (safe, 0)
+- [x] Fix: addresses ending in something not in the Public Suffix List (`.example`, `.test`) collapsed to "example"; now the last part is used as the ending (`ParsedURL.suffix_known` = False), and the message checker still needs a real ending for bare links ("Mr.Sharma" is not a link)
+- [x] Tests (`python -m pytest -q`, 152 pass) and lint (`python -m ruff`) pass; Email tab smoke-tested (spoofed fixture, "not an email" message, History card)
+- [x] Founder decisions (Phase 6, 2026-12-10):
+  - Email points approved as proposed (values above)
+  - Gmail `content_scripts` entry approved (`https://mail.google.com/*` + `view=om` only; permissions and `"key"` unchanged)
+  - Raw-email flow approved: the Show original text goes only to the app on this PC (127.0.0.1); only reason sentences (with domains) may go to Gemini
+- [ ] Founder tested the app tab: both fixtures via "Open .eml file…", and pasted headers
+- [ ] Founder reloaded the extension and tested the Gmail "Show original" banner
+
+Notes
+- Reload the extension in `chrome://extensions` (version 0.6.0) and restart `python -m engine` after pulling Phase 6.
+- Manifest change: a `content_scripts` entry for Gmail's "Show original" page (planned in `docs/tech-stack.md`). Permissions and `"key"` are unchanged.
+- New data flow: on "Show original" the raw email goes to the app on this PC only (127.0.0.1). Link and sender domains go out exactly like `/scan` and `/check-message` (DNS, Safe Browsing, RDAP), and the reason sentences (with domains) go to Gemini when it is configured.
+- Drag-and-drop of `.eml` files is not built (Tk has no native drop support without an extra library); the "Open .eml file…" button does the same job.
+- Real banks often send alerts from a different domain than their website (e.g. a `.net` alerts domain). If such a domain is not in `data/official_domains.json`, a real alert with the bank's name gets "brand in sender name" (+40, suspicious). Add verified alert domains to the list.
+- The ML model is unreliable on endings it never saw (`.example`): `https://library.college-mail.example/my-loans` got +30 (99%). The clean fixture uses `https://collegemail.example/loans` (0). Tests stub the model.
+- Gmail's "Show original" HTML is not documented by Google; if the banner says it can't find the email text, Gmail changed the page.
 
 ## Phase 7: Finishing
 - [ ] Layer 5 page check

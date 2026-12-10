@@ -1,0 +1,29 @@
+Delivered-To: test-user@inbox.example
+Received: by 2002:a05:6a10:5678 with SMTP id k20csp7654321pxb;
+        Wed, 9 Dec 2026 10:02:11 -0800 (PST)
+Authentication-Results: mx.inbox.example;
+       dkim=pass header.i=@collegemail.example header.s=s2026;
+       spf=pass (inbox.example: domain of library@collegemail.example designates 192.0.2.10 as permitted sender) smtp.mailfrom=library@collegemail.example;
+       dmarc=pass (p=QUARANTINE sp=QUARANTINE dis=NONE) header.from=collegemail.example
+Received-SPF: pass (inbox.example: domain of library@collegemail.example designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10;
+Received: from smtp.collegemail.example (smtp.collegemail.example [192.0.2.10])
+        by mx.inbox.example with ESMTPS id f6g7h8i9j0;
+        Wed, 9 Dec 2026 10:02:10 -0800 (PST)
+Return-Path: <library@collegemail.example>
+From: "Campus Library" <library@collegemail.example>
+Reply-To: library@collegemail.example
+To: test-user@inbox.example
+Subject: Your borrowed book is due on Friday
+Date: Wed, 9 Dec 2026 23:32:08 +0530
+Message-ID: <reminder-2026-1209@collegemail.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="UTF-8"
+
+FICTIONAL TEST EMAIL FOR PHISHSECURE.
+
+Hello,
+
+This is a reminder that "Introduction to Algorithms" is due back on Friday.
+You can see your loans here: https://collegemail.example/loans
+
+Campus Library

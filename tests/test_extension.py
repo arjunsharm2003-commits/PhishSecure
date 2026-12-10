@@ -84,3 +84,27 @@ def test_pair_check_accepts_only_the_right_token(client, token):
 def test_pair_check_rejects_websites(client, token):
     headers = {config.TOKEN_HEADER: token, "Origin": "https://evil.example"}
     assert client.get("/pair-check", headers=headers).status_code == 403
+
+
+def test_gmail_content_script_runs_only_on_show_original():
+    # Phase 6: one content script, only on Gmail's "Show original" page (view=om).
+    assert MANIFEST["content_scripts"] == [
+        {
+            "matches": ["https://mail.google.com/*"],
+            "include_globs": ["*view=om*"],
+            "js": ["shared.js", "gmail_original.js"],
+            "css": ["gmail_banner.css"],
+            "run_at": "document_idle",
+        }
+    ]
+    code = (EXTENSION_DIR / "gmail_original.js").read_text(encoding="utf-8")
+    # It asks the background for an email check only, and never calls the engine itself.
+    assert re.findall(r'type: "(\w+)"', code) == ["checkEmail"]
+    assert "fetch(" not in code
+
+
+def test_background_accepts_check_email_only_from_show_original():
+    code = (EXTENSION_DIR / "background.js").read_text(encoding="utf-8")
+    assert 'page.hostname === "mail.google.com"' in code
+    assert 'page.searchParams.get("view") === "om"' in code
+    assert "if (!isFromOurPages(sender))" in code  # content scripts get nothing else

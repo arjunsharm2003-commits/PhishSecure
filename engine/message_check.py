@@ -53,7 +53,7 @@ def find_links(text: str) -> list[str]:
         link = match.group(0).rstrip(_TRAILING_PUNCTUATION)
         has_scheme = link.lower().startswith(("http://", "https://", "www."))
         # A bare word like "Mr.Sharma" is not a link: it needs a real suffix (.in, .com ...)
-        if not has_scheme and not parse_url(link).suffix:
+        if not has_scheme and not parse_url(link).suffix_known:
             continue
         if link not in links:
             links.append(link)
@@ -90,8 +90,9 @@ def find_scam_phrases(text: str) -> list[Reason]:
     return reasons
 
 
-def _check_links(links: list[str]) -> tuple[list[dict], list[str]]:
-    """Run each link through the URL layers. Returns (link results, layers checked)."""
+def check_links(links: list[str]) -> tuple[list[dict], list[str]]:
+    """Run each link through the URL layers. Returns (link results, layers checked).
+    Also used by the email check (engine/email_check.py)."""
     results, checked = [], []
     for link in links:
         parsed = parse_url(link)
@@ -111,8 +112,8 @@ def _check_links(links: list[str]) -> tuple[list[dict], list[str]]:
     return results, checked
 
 
-def _link_reason(link_results: list[dict]) -> Reason | None:
-    """The riskiest link adds its own score to the message (only one link counts)."""
+def link_reason(link_results: list[dict], layer: str = LAYER) -> Reason | None:
+    """The riskiest link adds its own score to the message or email (only one link counts)."""
     risky = [link for link in link_results if link["score"] > 0]
     if not risky:
         return None
@@ -121,7 +122,7 @@ def _link_reason(link_results: list[dict]) -> Reason | None:
     word_en, word_hi = scoring.LINK_VERDICT_WORDS[worst["verdict"]]
     return make_reason(
         "msg_link",
-        LAYER,
+        layer,
         points=worst["score"],
         domain=worst["domain"],
         score=worst["score"],
@@ -142,11 +143,11 @@ def check_message(text: str) -> dict:
     """Check one pasted message and return a JSON-ready result."""
     started = time.perf_counter()
 
-    links, checked = _check_links(find_links(text))
+    links, checked = check_links(find_links(text))
     reasons = find_scam_phrases(text)
-    link_reason = _link_reason(links)
-    if link_reason:
-        reasons.append(link_reason)
+    riskiest = link_reason(links)
+    if riskiest:
+        reasons.append(riskiest)
 
     score = total_score(reasons)
     verdict = verdict_for(score)

@@ -39,10 +39,28 @@ Write ONE short, calm sentence (under 30 words) in plain English telling the use
 this means and what to do, and the same sentence in simple Hindi (Devanagari script).
 No jargon, no all-caps, no emojis. Reply with JSON only: {{"en": "...", "hi": "..."}}"""
 
+# For emails. The email itself is NOT sent, only our reasons (which name domains only).
+EMAIL_PROMPT = """You help everyday Indian people spot fake and spoofed emails.
+A user asked our app to check an email.
+Verdict: {verdict}
+Reasons found by our checks:
+{reasons}
+
+Write ONE short, calm sentence (under 30 words) in plain English telling the user what
+this means and what to do, and the same sentence in simple Hindi (Devanagari script).
+No jargon, no all-caps, no emojis. Reply with JSON only: {{"en": "...", "hi": "..."}}"""
+
+# kind -> (opening sentences per verdict, Gemini prompt). "website" is the default.
+_KINDS = {
+    "website": (scoring.VERDICT_TEXTS, PROMPT),
+    "message": (scoring.MESSAGE_VERDICT_TEXTS, MESSAGE_PROMPT),
+    "email": (scoring.EMAIL_VERDICT_TEXTS, EMAIL_PROMPT),
+}
+
 
 def template(verdict: str, reasons: list[Reason], kind: str = "website") -> dict:
     """Explanation built only from our own texts (works offline, never fails)."""
-    texts = scoring.MESSAGE_VERDICT_TEXTS if kind == "message" else scoring.VERDICT_TEXTS
+    texts = _KINDS[kind][0]
     opening_en, opening_hi = texts[verdict]
     if verdict == "safe" or not reasons:
         return {"en": opening_en, "hi": opening_hi, "source": "template"}
@@ -65,10 +83,11 @@ def _ask_gemini(domain: str, verdict: str, reasons: list[Reason], kind: str = "w
         http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
     )
     reason_lines = "\n".join(f"- {r.text_en}" for r in reasons if r.points > 0)
-    if kind == "message":
-        prompt = MESSAGE_PROMPT.format(verdict=verdict, reasons=reason_lines)
+    prompt_template = _KINDS[kind][1]
+    if kind == "website":
+        prompt = prompt_template.format(domain=domain, verdict=verdict, reasons=reason_lines)
     else:
-        prompt = PROMPT.format(domain=domain, verdict=verdict, reasons=reason_lines)
+        prompt = prompt_template.format(verdict=verdict, reasons=reason_lines)
     response = client.models.generate_content(
         model=settings.gemini_model,
         contents=prompt,
@@ -88,9 +107,10 @@ def _ask_gemini(domain: str, verdict: str, reasons: list[Reason], kind: str = "w
 def explain(domain: str, verdict: str, reasons: list[Reason], kind: str = "website") -> dict:
     """Return {"en", "hi", "source"} where source is "gemini" or "template".
 
-    kind is "website" (domain = the site) or "message" (domain = a cache key built from
-    the reasons, so the message text is never stored or sent). Only Gemini answers are
-    cached; a template fallback is never saved, so Gemini can answer next time.
+    kind is "website" (domain = the site), or "message" / "email" (domain = a cache key
+    built from the reasons, so the message or email is never stored or sent).
+    Only Gemini answers are cached; a template fallback is never saved, so Gemini can
+    answer next time.
     """
     # Safe results get the fixed sentence: saves free-tier quota and keeps safe scans fast.
     if verdict == "safe" or not config.get_settings().gemini_enabled:

@@ -1,8 +1,8 @@
 """The PhishSecure app window (CustomTkinter): History, Quarantine, Email check,
 Message check and Settings, with a tab rail on the left.
 
-Everything in this file runs on the main (Tk) thread. Slow work (the message check, which
-uses the network) goes to a background thread through app.run_in_background(), and its
+Everything in this file runs on the main (Tk) thread. Slow work (the message and email
+checks, which use the network) goes to a background thread through app.run_in_background(), and its
 result comes back here through root.after (app.ui_call).
 
 Colours and fonts come from docs/design-system.md. A verdict is always shown as a word,
@@ -16,7 +16,7 @@ from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
-from engine import config, db, message_check
+from engine import config, db, email_check, message_check
 from engine.download_guard import quarantine
 
 # --- Design tokens (docs/design-system.md) -----------------------------------
@@ -37,7 +37,7 @@ VERDICT_WORDS = {
     "dangerous": ("Dangerous", "खतरनाक"),
     "scam": ("Scam", "धोखाधड़ी"),
 }
-KIND_WORDS = {"url": "Website", "file": "File", "message": "Message"}
+KIND_WORDS = {"url": "Website", "file": "File", "message": "Message", "email": "Email"}
 
 FONT_TITLE = ("Segoe UI Semibold", 18)
 FONT_BODY = ("Segoe UI", 15)
@@ -120,7 +120,9 @@ class AppWindow:
                 hover_color=SKY if selected else NAVY,
             )
         self._pages[name].tkraise()
-        if self._dirty.get(name):
+        # History is always re-read when its tab is clicked: website, message and Gmail
+        # email warnings are added by the API thread without telling the window.
+        if self._dirty.get(name) or name == "History":
             self.refresh(name)
 
     def refresh(self, name: str) -> None:
@@ -373,23 +375,119 @@ class AppWindow:
             return
         self.data_changed()
 
-    # --- Email check (Phase 6) ----------------------------------------------
+    # --- Email check (Layer 7) ------------------------------------------------
     def _build_email(self, page) -> None:
-        self._title(page, "Email check", "ईमेल जाँच")
-        ctk.CTkLabel(
-            page,
-            text="Coming in Phase 6: paste an email's headers or open a .eml file.",
+        self._title(page, "Email check", "ईमेल जाँच: ईमेल के हेडर पेस्ट करें या .eml फ़ाइल खोलें")
+        page.grid_rowconfigure(5, weight=1)
+        self._email_box = ctk.CTkTextbox(
+            page, height=140, font=FONT_MONO, fg_color=NAVY_2, text_color=PAPER, wrap="none"
+        )
+        self._email_box.grid(row=2, column=0, sticky="ew")
+        self._email_box.insert(
+            "1.0",
+            "Paste the email's headers here. In Gmail: open the email > More (⋮) > Show "
+            "original > Copy to clipboard.",
+        )
+        # The hint text disappears on the first click into the box.
+        self._email_box.bind("<FocusIn>", self._clear_email_hint, add="+")
+        self._email_hint = True
+
+        row = ctk.CTkFrame(page, fg_color="transparent")
+        row.grid(row=3, column=0, sticky="ew", pady=8)
+        self._email_button = ctk.CTkButton(
+            row,
+            text="Check email",
             font=FONT_BODY,
-            text_color=PAPER,
-            anchor="w",
-        ).grid(row=2, column=0, sticky="w")
-        ctk.CTkLabel(
-            page,
-            text="जल्द आ रहा है: ईमेल के हेडर पेस्ट करें या .eml फ़ाइल खोलें।",
-            font=FONT_HINDI,
+            height=40,
+            corner_radius=8,
+            fg_color=SKY,
+            text_color=NAVY,
+            hover_color="#B5E2FF",
+            command=self._check_pasted_email,
+        )
+        self._email_button.pack(side="left")
+        self._email_open_button = ctk.CTkButton(
+            row,
+            text="Open .eml file…",
+            font=FONT_BODY,
+            height=40,
+            corner_radius=8,
+            fg_color="transparent",
+            border_width=2,
+            border_color=SKY,
+            text_color=SKY,
+            hover_color=NAVY_2,
+            command=self._open_eml,
+        )
+        self._email_open_button.pack(side="left", padx=(8, 0))
+        self._email_status = ctk.CTkLabel(
+            row,
+            text="The email is checked on this PC and is not saved.",
+            font=FONT_LABEL,
             text_color=MUTED_ON_NAVY,
-            anchor="w",
-        ).grid(row=3, column=0, sticky="w")
+        )
+        self._email_status.pack(side="left", padx=12)
+        self._email_result = ctk.CTkScrollableFrame(page, fg_color=NAVY)
+        self._email_result.grid(row=5, column=0, sticky="nsew")
+
+    def _clear_email_hint(self, _event=None) -> None:
+        if self._email_hint:
+            self._email_box.delete("1.0", "end")
+            self._email_hint = False
+
+    def _check_pasted_email(self) -> None:
+        text = "" if self._email_hint else self._email_box.get("1.0", "end-1c").strip()
+        if not text:
+            self._email_status.configure(text="Paste the headers first. / पहले हेडर पेस्ट करें।")
+            return
+        if len(text) > email_check.MAX_EMAIL_CHARS:
+            self._email_status.configure(text="Too long: 1 MB at most. / बहुत लंबा है।")
+            return
+        self._start_email_check(text)
+
+    def _open_eml(self) -> None:
+        path = filedialog.askopenfilename(
+            parent=self.root,
+            title="Open an email (.eml)",
+            filetypes=[("Email files", "*.eml"), ("All files", "*.*")],
+        )
+        if not path:
+            return
+        try:
+            text = email_check.read_eml_file(path)  # read only; never opened in another program
+        except ValueError:
+            self._email_status.configure(text="That file is too big (1 MB at most).")
+            return
+        except OSError:
+            self._email_status.configure(text="Could not read that file.")
+            return
+        # Show the file's text in the box, so the user sees what was checked.
+        self._email_hint = False
+        self._email_box.delete("1.0", "end")
+        self._email_box.insert("1.0", text)
+        self._start_email_check(text)
+
+    def _start_email_check(self, text: str) -> None:
+        self._email_button.configure(state="disabled")
+        self._email_open_button.configure(state="disabled")
+        self._email_status.configure(text="Checking… / जाँच हो रही है…")
+        self.app.run_in_background(lambda: email_check.check_email(text), self._show_email_result)
+
+    def _show_email_result(self, result) -> None:
+        self._email_button.configure(state="normal")
+        self._email_open_button.configure(state="normal")
+        for child in self._email_result.winfo_children():
+            child.destroy()
+        if isinstance(result, email_check.NotAnEmail):
+            self._email_status.configure(
+                text="No sender (From) found: paste the full headers. / पूरे हेडर पेस्ट करें।"
+            )
+            return
+        if isinstance(result, Exception):
+            self._email_status.configure(text="The check failed. Please try again.")
+            return
+        self._email_status.configure(text="Done. The email was not saved.")
+        self._result_card(self._email_result, result, f"From: {result['from_domain']}")
 
     # --- Message check -------------------------------------------------------
     def _build_message(self, page) -> None:
@@ -445,10 +543,18 @@ class AppWindow:
             self._message_status.configure(text="The check failed. Please try again.")
             return
         self._message_status.configure(text="Done. The message was not saved.")
-        card = self._card(self._message_result)
+        self._result_card(self._message_result, result)
+
+    def _result_card(self, parent, result: dict, subtitle: str = "") -> None:
+        """Verdict chip, the English + Hindi explanation and all reasons (message / email)."""
+        card = self._card(parent)
         self._chip(card, result["verdict"], result["score"]).grid(
             row=0, column=0, columnspan=2, padx=12, pady=(10, 6), sticky="w"
         )
+        if subtitle:
+            ctk.CTkLabel(
+                card, text=_short(subtitle), font=FONT_MONO, text_color=MUTED_ON_NAVY, anchor="w"
+            ).grid(row=0, column=2, sticky="e", padx=12, pady=(10, 6))
         explanation = result["explanation"]
         explanation_en = ctk.CTkLabel(
             card,
@@ -471,7 +577,7 @@ class AppWindow:
         )
         explanation_hi.grid(row=2, column=0, columnspan=3, sticky="w", padx=12, pady=(0, 8))
         self._wrap_to_card(card, [explanation_en, explanation_hi], right_margin=20)
-        self._reason_lines(card, result["reasons"], row=3, limit=8)
+        self._reason_lines(card, result["reasons"], row=3, limit=12)
 
     # --- Settings ------------------------------------------------------------
     def _build_settings(self, page) -> None:

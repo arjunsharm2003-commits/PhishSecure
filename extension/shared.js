@@ -2,6 +2,7 @@
  * shared.js — constants and small helpers used by EVERY part of the extension:
  *   - background.js loads it with importScripts("shared.js")
  *   - popup.html and warning.html load it with a <script src="shared.js"> tag
+ *   - gmail_original.js gets it first, through the content_scripts list in manifest.json
  *
  * Keeping the verdict words and colours here means the badge, the popup and the
  * warning page can never disagree. Colours come from docs/design-system.md.
@@ -25,6 +26,7 @@ const TIMEOUTS = {
   health: 2000, // GET /health and /pair-check: instant when the engine is running
   scan: 8000, // POST /scan: may do DNS, Safe Browsing and domain-age lookups
   message: 10000, // POST /check-message: may scan up to 5 links inside the message
+  email: 15000, // POST /check-email: up to 5 links, plus the Gemini explanation (10 s max)
 };
 
 // Everything the user sees about a verdict: the word in English and Hindi (a colour

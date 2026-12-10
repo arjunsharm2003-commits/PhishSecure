@@ -40,7 +40,7 @@
 |---|---|
 | Manifest | MV3, with a fixed `"key"` so the extension ID is stable (the API checks it) |
 | Permissions | `webNavigation`, `tabs`, `storage`, `scripting`; host permissions `<all_urls>` and `http://127.0.0.1:8000/*` |
-| Files | `background.js` (service worker), `warning.html/js`, `popup.html/js`, `content.js` (page check + scareware signals), `gmail_original.js` (only on `https://mail.google.com/*view=om*`), `styles.css`, `icons/` |
+| Files | `background.js` (service worker), `warning.html/js`, `popup.html/js`, `content.js` (page check + scareware signals), `gmail_original.js` + `gmail_banner.css` (only on `https://mail.google.com/*view=om*`), `styles.css`, `icons/` |
 | Style | Plain HTML/CSS/vanilla JS, heavily commented. No frameworks, no bundler, no remote code or CDN (MV3 forbids remote code; fonts must be local or system). |
 | Service worker | MV3 workers sleep after ~30 s idle. Keep no state in globals; use `chrome.storage.session`. |
 
@@ -116,7 +116,7 @@ phishsecure/
     download_guard/      watcher.py hasher.py filechecks.py virustotal.py quarantine.py
     email_check.py  message_check.py  dns_switch.py  dns_helper_elevated.py
     ui/                  tray.py window.py
-  extension/             manifest.json background.js warning.* popup.* content.js gmail_original.js styles.css icons/
+  extension/             manifest.json background.js warning.* popup.* content.js gmail_original.js gmail_banner.css styles.css icons/
   ml/                    train.py features.py model.joblib results/ data/(gitignored)
   data/                  official_domains.json brands.json test_urls.csv
   tests/

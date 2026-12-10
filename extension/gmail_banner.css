@@ -1,0 +1,182 @@
+/*
+ * gmail_banner.css — the verdict banner on Gmail's "Show original" page.
+ *
+ * manifest.json injects this file together with gmail_original.js. (A <style> tag
+ * added from JavaScript could be blocked by Gmail's own security rules; a stylesheet
+ * declared in the manifest can't be.)
+ *
+ * Everything is scoped under #phishsecure-banner, so these rules never touch Gmail's
+ * page, and "all: initial" stops Gmail's styles from leaking into the banner.
+ * Colours, fonts and sizes from docs/design-system.md (Paper surface, verdict tints).
+ */
+
+#phishsecure-banner {
+  all: initial;
+  display: block;
+  box-sizing: border-box;
+  max-width: 880px;
+  margin: 16px auto;
+  padding: 16px 20px;
+  border-radius: 10px;
+  border: 1px solid #dde3ea;
+  border-left: 6px solid #8a97a6; /* the verdict colour, set by the classes below */
+  background: #ffffff;
+  color: #14202e;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+#phishsecure-banner * {
+  box-sizing: border-box;
+}
+
+/* Verdict tints: always together with the verdict word in the chip, never colour alone. */
+#phishsecure-banner.ps-safe {
+  border-left-color: #1a9e6a;
+  background: #eefbf4;
+}
+
+#phishsecure-banner.ps-suspicious {
+  border-left-color: #d99100;
+  background: #fff8e6;
+}
+
+#phishsecure-banner.ps-dangerous {
+  border-left-color: #e0245e;
+  background: #fff0f4;
+}
+
+#phishsecure-banner p {
+  margin: 0;
+}
+
+/* Hindi always sits under the English line, in Nirmala UI. */
+#phishsecure-banner .hi {
+  font-family: "Nirmala UI", "Noto Sans Devanagari", sans-serif;
+  color: #4a5b6d;
+}
+
+#phishsecure-banner .muted {
+  color: #4a5b6d;
+  font-size: 13px;
+}
+
+/* --- Top row: name, chip, close button ------------------------------------ */
+#phishsecure-banner .ps-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+#phishsecure-banner .ps-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
+  color: #0a2540;
+  font-family: "Segoe UI Semibold", "Segoe UI", system-ui, sans-serif;
+  font-size: 18px;
+}
+
+#phishsecure-banner .ps-title strong {
+  font-weight: 600;
+}
+
+#phishsecure-banner .ps-title-hi {
+  font-size: 13px;
+}
+
+#phishsecure-banner .chip {
+  display: inline-block;
+  padding: 2px 12px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#phishsecure-banner .ps-close {
+  min-width: 40px;
+  min-height: 40px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #4a5b6d;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#phishsecure-banner .ps-close:hover {
+  background: rgba(10, 37, 64, 0.08);
+}
+
+/* Visible keyboard focus (2 px Sky ring). */
+#phishsecure-banner :focus-visible {
+  outline: 2px solid #8fd3ff;
+  outline-offset: 2px;
+}
+
+/* --- Explanation and notices ------------------------------------------------ */
+#phishsecure-banner .ps-explanation {
+  font-size: 15px;
+}
+
+#phishsecure-banner .en.ps-explanation {
+  font-weight: 600;
+}
+
+#phishsecure-banner .hi.ps-explanation {
+  margin-bottom: 4px;
+}
+
+/* --- Reasons: points on the left, text on the right ------------------------ */
+#phishsecure-banner .reasons {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+#phishsecure-banner .reason {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid #dde3ea;
+}
+
+#phishsecure-banner .points {
+  flex: 0 0 40px;
+  text-align: right;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+#phishsecure-banner .points-bad {
+  color: #e0245e;
+}
+
+#phishsecure-banner .points-good {
+  color: #1a9e6a;
+}
+
+#phishsecure-banner .reason-text p {
+  font-size: 13px;
+}
+
+#phishsecure-banner .ps-more summary {
+  margin-top: 4px;
+  color: #0a2540;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#phishsecure-banner .ps-footer {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+#phishsecure-banner .ps-footer + .ps-footer {
+  margin-top: 0;
+}

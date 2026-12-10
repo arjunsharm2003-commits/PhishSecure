@@ -1,0 +1,48 @@
+Delivered-To: test-user@inbox.example
+Received: by 2002:a05:6a10:1234 with SMTP id k20csp1234567pxb;
+        Tue, 8 Dec 2026 09:14:05 -0800 (PST)
+Authentication-Results: mx.inbox.example;
+       dkim=fail header.i=@secure-netbanking.example header.s=mail;
+       spf=fail (inbox.example: domain of bounce@bulkmail-relay.test does not designate 203.0.113.45 as permitted sender) smtp.mailfrom=bounce@bulkmail-relay.test;
+       dmarc=fail (p=REJECT sp=REJECT dis=QUARANTINE) header.from=secure-netbanking.example
+Received-SPF: fail (inbox.example: domain of bounce@bulkmail-relay.test does not designate 203.0.113.45 as permitted sender) client-ip=203.0.113.45;
+Received: from relay7.bulkmail-relay.test (relay7.bulkmail-relay.test [203.0.113.45])
+        by mx.inbox.example with ESMTP id a1b2c3d4e5;
+        Tue, 8 Dec 2026 09:14:03 -0800 (PST)
+Received: from unknown-host (unknown [198.51.100.23])
+        by relay7.bulkmail-relay.test with SMTP;
+        Tue, 8 Dec 2026 22:44:01 +0530
+Return-Path: <bounce@bulkmail-relay.test>
+From: "SBI Alerts" <alerts@secure-netbanking.example>
+Reply-To: "KYC Helpdesk" <kyc-helpdesk@quick-verify.test>
+To: test-user@inbox.example
+Subject: URGENT: Your SBI account will be blocked today - complete KYC
+Date: Tue, 8 Dec 2026 22:44:00 +0530
+Message-ID: <fake-0001@bulkmail-relay.test>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1_demo_boundary"
+
+--b1_demo_boundary
+Content-Type: text/plain; charset="UTF-8"
+
+FICTIONAL TEST EMAIL FOR PHISHSECURE. NOT A REAL BANK MESSAGE.
+
+Dear Customer,
+
+Your KYC has expired. Your account will be blocked within 24 hours.
+Update your KYC immediately: http://sbi-kyc-verify.example/login
+
+SBI Alerts Team
+
+--b1_demo_boundary
+Content-Type: text/html; charset="UTF-8"
+
+<html><body>
+<p>FICTIONAL TEST EMAIL FOR PHISHSECURE. NOT A REAL BANK MESSAGE.</p>
+<p>Dear Customer,</p>
+<p>Your KYC has expired. Your account will be blocked within 24 hours.</p>
+<p><a href="http://sbi-kyc-verify.example/login">Update KYC now</a></p>
+<p>SBI Alerts Team</p>
+</body></html>
+
+--b1_demo_boundary--
