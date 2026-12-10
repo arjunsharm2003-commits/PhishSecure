@@ -12,7 +12,7 @@ for key in ("GEMINI_API_KEY", "GEMINI_MODEL", "SAFE_BROWSING_KEY", "VT_API_KEY")
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from engine import config  # noqa: E402
+from engine import config, dns_helper_elevated, dns_switch  # noqa: E402
 from engine.download_guard import filechecks  # noqa: E402
 from engine.layers import intel, ml_model  # noqa: E402
 from engine.ui import notify  # noqa: E402
@@ -35,6 +35,17 @@ def offline_and_isolated(tmp_path, monkeypatch):
     # (VirusTotal needs no stub: VT_API_KEY is empty, so lookups return "unknown".)
     monkeypatch.setattr(filechecks, "signature_status", lambda path: "unknown")
     monkeypatch.setattr(notify, "notify", lambda title, en, hi: None)
+    # "Protect my whole PC": no test may ever show a UAC prompt, run PowerShell or
+    # change this PC's DNS. Tests that need these pass their own fakes.
+    monkeypatch.setattr(dns_switch, "run_elevated", _never("run_elevated"))
+    monkeypatch.setattr(dns_helper_elevated, "run_powershell", _never("run_powershell"))
+
+
+def _never(name):
+    def refuse(*args, **kwargs):
+        raise AssertionError(f"tests must not call the real {name}")
+
+    return refuse
 
 
 @pytest.fixture

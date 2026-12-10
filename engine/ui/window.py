@@ -661,15 +661,101 @@ class AppWindow:
 
         self._build_pairing(page, first_row=10)
 
-        self._section(page, 14, "Protect my whole PC")
-        switch = ctk.CTkSwitch(
+        self._build_protect(page, first_row=14)
+
+    # --- "Protect my whole PC" ----------------------------------------------------
+    def _build_protect(self, page, first_row: int) -> None:
+        """The whole-PC DNS switch, Pause / Turn back on, and its status lines.
+        The work happens in engine/dns_switch.py; this only shows it and forwards clicks."""
+        self._section(page, first_row, "Protect my whole PC")
+        ctk.CTkLabel(
             page,
-            text="Use Cloudflare 1.1.1.2 for every app (coming in Phase 7)",
-            font=FONT_LABEL,
-            text_color=MUTED_ON_NAVY,
+            text="Makes every app on this PC use Cloudflare's malware-blocking DNS (1.1.1.2). "
+            "Windows asks for permission each time. Your own settings are saved and put "
+            "back when you switch this off or quit PhishSecure.\n"
+            "इस PC के हर ऐप के लिए Cloudflare का मैलवेयर रोकने वाला DNS (1.1.1.2) चालू करता है। "
+            "बंद करने या ऐप छोड़ने पर आपकी अपनी सेटिंग वापस आ जाती है।",
+            font=FONT_HINDI_SMALL,
+            text_color=PAPER,
+            justify="left",
+            anchor="w",
+            wraplength=600,
+        ).grid(row=first_row + 1, column=0, sticky="w")
+
+        controls = ctk.CTkFrame(page, fg_color="transparent")
+        controls.grid(row=first_row + 2, column=0, sticky="w", pady=6)
+        self._protect_switch = ctk.CTkSwitch(
+            controls,
+            text="Protect my whole PC",
+            font=FONT_BODY,
+            text_color=PAPER,
+            progress_color=SAFE,
+            command=self.app.toggle_protection,
         )
-        switch.configure(state="disabled")
-        switch.grid(row=15, column=0, sticky="w")
+        self._protect_switch.grid(row=0, column=0, padx=(0, 16))
+        self._pause_button = ctk.CTkButton(
+            controls,
+            text="Pause 10 minutes",
+            width=150,
+            height=36,
+            font=FONT_LABEL,
+            fg_color="transparent",
+            border_width=2,
+            border_color=SKY,
+            text_color=SKY,
+            hover_color=NAVY_2,
+            command=self.app.dns.pause,
+        )
+        self._pause_button.grid(row=0, column=1, padx=(0, 8))
+        self._resume_button = ctk.CTkButton(
+            controls,
+            text="Turn back on now",
+            width=150,
+            height=36,
+            font=FONT_LABEL,
+            fg_color=SKY,
+            text_color=NAVY,
+            hover_color="#B5E2FF",
+            command=self.app.dns.resume,
+        )
+        self._protect_label = ctk.CTkLabel(
+            page,
+            text="Checking…",
+            font=FONT_HINDI_SMALL,
+            text_color=MUTED_ON_NAVY,
+            justify="left",
+            anchor="w",
+            wraplength=600,
+        )
+        self._protect_label.grid(row=first_row + 3, column=0, sticky="w")
+        ctk.CTkLabel(
+            page,
+            text="Use Pause for hotel, railway or airport Wi-Fi login pages that don't open.\n"
+            "होटल, रेलवे या एयरपोर्ट Wi-Fi का लॉगिन पेज न खुले तो Pause दबाएँ।",
+            font=FONT_HINDI_SMALL,
+            text_color=MUTED_ON_NAVY,
+            justify="left",
+            anchor="w",
+        ).grid(row=first_row + 4, column=0, sticky="w", pady=(4, 0))
+
+    def show_protect_status(self, status) -> None:
+        """Called on the Tk thread with a dns_switch.ProtectStatus."""
+        from engine.dns_switch import describe
+
+        # select()/deselect() only move the switch; they don't call toggle_protection.
+        if status.on or status.paused_until:
+            self._protect_switch.select()
+        else:
+            self._protect_switch.deselect()
+        self._protect_switch.configure(state="disabled" if status.busy else "normal")
+        can_pause = status.on and not status.busy and not status.paused_until
+        self._pause_button.configure(state="normal" if can_pause else "disabled")
+        if status.paused_until and not status.busy:
+            self._resume_button.grid(row=0, column=2)
+        else:
+            self._resume_button.grid_remove()
+        en, hi = describe(status)
+        self._protect_label.configure(text=f"{en}\n{hi}")
 
     # --- Pairing with the Chrome extension -------------------------------------
     def _build_pairing(self, page, first_row: int) -> None:

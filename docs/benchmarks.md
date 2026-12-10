@@ -12,7 +12,7 @@ Measured on 2026-12-10 on the demo laptop: AMD Ryzen 5 5600H, 16 GB RAM (15 GB u
 | SHA-256 of a 1 GB file | **1.10 s** (about 930 MB/s) | `engine.download_guard.hasher.sha256_file` (1 MB pieces) on a 1 GB file of random bytes written just before (so partly from the Windows file cache). The file was deleted afterwards |
 | App RAM when idle | **124 MB** working set (942 MB committed / private) | `Get-Process` on the running `python -m engine` (Tk window + tray + API + download guard, ML model loaded), idle. The committed figure is address space reserved by numpy / scikit-learn, not RAM in use |
 | App CPU when idle | 0.16 s of CPU in 10 s (1.6% of one CPU thread, about 0.1% of the whole 12-thread CPU) | `Get-Process` CPU time before and after 10 idle seconds |
-| Tests | **173 tests pass** | `python -m pytest -q` (8.0 s) |
+| Tests | **203 tests pass** | `python -m pytest -q` (10.1 s) |
 
 Notes
 

@@ -82,7 +82,40 @@ Without `--chrome` (`python -m tools.demo_site`), only the server starts. To use
 
 The demo page never sends anything: its form points to a reserved `.example` name, and `demo.js` cancels the submit.
 
-## 5. Commands
+## 5. "Protect my whole PC" (DNS switch)
+
+**Settings → Protect my whole PC** (or the tray menu) makes every app on the PC use Cloudflare's malware-blocking DNS: `1.1.1.2`, `1.0.0.2`, `2606:4700:4700::1112`, `2606:4700:4700::1002`.
+
+- Windows shows a **UAC prompt** ("Do you want to allow this app to make changes?") each time the switch changes. Only `engine/dns_helper_elevated.py` runs as admin, with fixed commands.
+- Your current DNS settings are saved first in `%LOCALAPPDATA%\PhishSecure\protect_backup.json`, and put back exactly (automatic stays automatic) when you switch it **off** or **quit** PhishSecure.
+- **Pause 10 minutes** turns it off for hotel, railway or airport Wi-Fi login pages, then back on (another UAC prompt; a notification tells you first).
+- VPN connections are never changed. If a VPN (or other software) answers DNS instead of Cloudflare, Settings shows a warning.
+- Windows DNS-over-HTTPS is not turned on (Windows could swap in Cloudflare's unfiltered address).
+
+### Check your DNS before and after
+
+```powershell
+Get-DnsClientServerAddress -AddressFamily IPv4,IPv6 | Where-Object ServerAddresses | Format-Table InterfaceAlias, AddressFamily, ServerAddresses
+Resolve-DnsName malware.testcategory.com -DnsOnly -Type A
+```
+
+In the first table, AddressFamily `2` = IPv4 and `23` = IPv6 (the `fec0:...` lines are Windows' placeholders on unused connections and can be ignored). When protection is on, your connection shows the Cloudflare addresses, and `malware.testcategory.com` (Cloudflare's test name) answers `0.0.0.0`. When it is off, you see your own servers again (often your router, e.g. `192.168.0.1`), and the test name gets a normal address.
+
+### Restore DNS by hand (if anything goes wrong)
+
+Open **PowerShell as administrator** (Start → type PowerShell → right-click → Run as administrator). For each connection (`Wi-Fi`, `Ethernet`, ...):
+
+```powershell
+# Back to "get DNS automatically" (what most home PCs use):
+Set-DnsClientServerAddress -InterfaceAlias "Wi-Fi" -ResetServerAddresses
+Clear-DnsClientCache
+```
+
+If you had typed in your own DNS servers before, `%LOCALAPPDATA%\PhishSecure\protect_backup.json` lists them (`"ipv4"` / `"ipv6"`; an empty list means automatic). Put them back with, for example, `Set-DnsClientServerAddress -InterfaceAlias "Wi-Fi" -ServerAddresses ("9.9.9.9","149.112.112.112")`. Afterwards, delete `protect_backup.json` so PhishSecure shows the switch as off.
+
+Without PowerShell: Settings → Network & internet → Wi-Fi (or Ethernet) → Hardware properties → DNS server assignment → Edit → **Automatic (DHCP)**.
+
+## 6. Commands
 
 | Command | What it does |
 |---|---|
@@ -95,7 +128,7 @@ The demo page never sends anything: its form points to a reserved `.example` nam
 | `python -m pytest -q -s tests/test_url_accuracy.py` | Print the accuracy table for `data/test_urls.csv` |
 | `python -m ruff check . && python -m ruff format --check .` | Lint |
 
-## 6. How a website is checked
+## 7. How a website is checked
 
 Cheapest checks first; it stops as soon as the verdict is certain. Score 0-29 = safe, 30-69 = suspicious, 70-100 = dangerous. Every point has an English + Hindi reason (`engine/scoring.py`).
 
