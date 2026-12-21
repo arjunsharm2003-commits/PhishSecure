@@ -9,32 +9,61 @@ It has two parts:
 
 B.Tech CSE (Cybersecurity) major project, JECRC University, 2026.
 
-## 1. Install
+## 1. Setup
 
-Needs Windows 10/11, Python 3.11 or newer, and Google Chrome.
+Needs Windows 10/11, Python 3.11 or newer, and Google Chrome. **No API key is needed**: the app protects you without any (see the table below).
 
 ```powershell
+git clone https://github.com/YOUR-USERNAME/PhishSecure.git
+cd PhishSecure
 python -m venv .venv
 .venv\Scripts\activate
 python -m pip install -r requirements.txt
+python -m engine
 ```
 
-Optional keys go in a `.env` file in the project folder (never committed). Each one is optional: without it, that check is skipped and the app still works.
+Then load the Chrome extension (section 3) and pair it. Optional API keys can be added later, in either of two ways:
 
-```
-GEMINI_API_KEY=...        # Google AI Studio: friendly English + Hindi explanations
-GEMINI_MODEL=...          # the current Flash model name from Google AI Studio
-SAFE_BROWSING_KEY=...     # Google Cloud: Safe Browsing API
-VT_API_KEY=...            # VirusTotal (free community account): file hash lookups
+- **In the app (easiest):** open **Settings → API keys**, paste a key, click **Save**, then **Test**. It works from the next check, with no restart. The key is stored in Windows Credential Manager, not in the project folder.
+- **In a `.env` file:** copy `.env.example` to `.env` and fill in the keys you have. A key in `.env` is used before a key saved in Settings.
+
+```powershell
+copy .env.example .env
 ```
 
-Train the URL model once (about 2 minutes). Download the PhiUSIIL Phishing URL dataset from the UCI Machine Learning Repository into `ml/data/` first.
+> **Security note: never commit `.env` or any key.** `.env` is already in `.gitignore`; `.env.example` has empty values and is the only env file that belongs in git. If a key ever leaks (for example in a screenshot or a commit), delete it at the provider and create a new one.
+
+### Getting API keys (optional)
+
+Every key is free to create, and each one adds something. You bring your own.
+
+| Key | Where to get it | What it adds |
+|---|---|---|
+| **Gemini** (`GEMINI_API_KEY`) | [Google AI Studio](https://ai.google.dev/gemini-api/docs/api-key): sign in, **Get API key**. Optional: `GEMINI_MODEL`, or the Model box in Settings (default `gemini-3.5-flash-lite`) | Friendlier English + Hindi explanations of each warning |
+| **Google Safe Browsing** (`SAFE_BROWSING_KEY`) | [Safe Browsing "Get started"](https://developers.google.com/safe-browsing/v4/get-started): create a Google Cloud project, enable the **Safe Browsing API**, then create an API key under **Credentials** | Checks websites against Google's list of known dangerous sites |
+| **VirusTotal** (`VT_API_KEY`) | [VirusTotal](https://docs.virustotal.com/docs/getting-started): create a free account, click your name (top right) → **API key**. The free key allows 4 requests a minute and 500 a day, for non-commercial use | Checks the fingerprint (SHA-256) of risky downloads against many antivirus engines. The file itself is never sent |
+
+### What works without keys
+
+| Feature | Without keys | With keys |
+|---|---|---|
+| Website check: official bank / government list, look-alike names, hidden redirects, ML model (Layers 1-3) | Works | Same |
+| Cloudflare malware DNS, OpenPhish list, domain age, certificate age (Layer 4) | Works | Same |
+| Google Safe Browsing check (Layer 4) | Skipped | Safe Browsing key |
+| Page check for fake login pages (Layer 5) | Works | Same |
+| Download guard: file type, double extensions, signature, quarantine (Layer 6) | Works | Same |
+| VirusTotal fingerprint lookup of risky downloads | Skipped | VirusTotal key |
+| Message check and email check (Layer 7) | Works | Same, plus Safe Browsing for links |
+| Whole-PC DNS switch, Chrome extension, English + Hindi warnings | Works | Same |
+| Explanation text | Fixed, written-in-advance English + Hindi sentences | Gemini writes a fresh sentence for each warning |
+
+### The ML model
+
+`ml/model.joblib` (155 KB) is committed, so a fresh clone has Layer 3 working. It was trained with the pinned scikit-learn 1.9.1; it is a pickle file, so only load a model from a repo you trust. If it cannot be loaded, Layer 3 is skipped and everything else works. To train it yourself (about 2 minutes), download the PhiUSIIL Phishing URL dataset from the UCI Machine Learning Repository into `ml/data/` (git-ignored), then run:
 
 ```powershell
 python ml/train.py
 ```
-
-Without `ml/model.joblib`, Layer 3 is simply skipped.
 
 ## 2. Run
 
@@ -153,3 +182,7 @@ Results for the report: `ml/results/` (model metrics and plots, `test_urls_resul
 - `demo/`: the fictional Bharat Demo Bank page
 - `tools/`: demo server, icon maker
 - `docs/`: PRD, tech stack, design system, security, benchmarks, progress
+
+## License
+
+MIT License. Copyright (c) 2026 Arjun Sharma and Varishtha Joshi. See [`LICENSE`](LICENSE).

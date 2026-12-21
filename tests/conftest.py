@@ -12,7 +12,7 @@ for key in ("GEMINI_API_KEY", "GEMINI_MODEL", "SAFE_BROWSING_KEY", "VT_API_KEY")
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from engine import config, dns_helper_elevated, dns_switch  # noqa: E402
+from engine import api_keys, config, dns_helper_elevated, dns_switch  # noqa: E402
 from engine.download_guard import filechecks  # noqa: E402
 from engine.layers import intel, ml_model  # noqa: E402
 from engine.ui import notify  # noqa: E402
@@ -22,6 +22,14 @@ from engine.ui import notify  # noqa: E402
 def offline_and_isolated(tmp_path, monkeypatch):
     """Fresh data folder per test, every network lookup answers "unknown", no ML model."""
     monkeypatch.setenv("PHISHSECURE_DATA_DIR", str(tmp_path))
+    # API keys: an empty in-memory "Credential Manager" per test. A test must never read the
+    # real one (the founder's saved keys would turn on real network calls) or write to it.
+    # (Each test also gets its own tmp_path config.json, so Settings values don't carry over.)
+    saved_keys: dict[str, str] = {}
+    monkeypatch.setattr(api_keys, "_keyring_read", lambda service: saved_keys.get(service, ""))
+    monkeypatch.setattr(api_keys, "_keyring_write", saved_keys.__setitem__)
+    monkeypatch.setattr(api_keys, "_keyring_delete", lambda service: saved_keys.pop(service, None))
+    api_keys.forget_cache()
     monkeypatch.setattr(intel, "dns_check", lambda host: "unknown")
     monkeypatch.setattr(intel, "openphish_lookup", lambda parsed: False)
     monkeypatch.setattr(intel, "refresh_openphish_async", lambda: None)

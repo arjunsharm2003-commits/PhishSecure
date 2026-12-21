@@ -1,7 +1,8 @@
-"""Configuration: file paths, API keys from .env, and the per-install pairing token.
+"""Configuration: file paths, API keys, and the per-install pairing token.
 
-Keys are read from environment variables (python-dotenv copies .env into them).
-They are never printed, logged or returned by the API.
+Keys come from environment variables (python-dotenv copies .env into them) or, if none
+is set, from Windows Credential Manager (see engine/api_keys.py). They are never
+printed, logged, written to config.json or returned by the API.
 """
 
 import json
@@ -12,6 +13,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from dotenv import load_dotenv
+
+from engine import api_keys
 
 # --- Paths -----------------------------------------------------------------
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -69,13 +72,31 @@ class Settings:
         return bool(self.vt_api_key)
 
 
+# Used when neither GEMINI_MODEL nor the Settings tab names a model. (The alias
+# "gemini-flash-latest" was not in the founder's key's model list, so a fixed name is used.
+# If Google retires it, type another name in Settings -> API keys -> Model.)
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+
+def gemini_model() -> str:
+    """The Gemini model name (not a secret): GEMINI_MODEL, then Settings, then the default."""
+    from_env = os.getenv("GEMINI_MODEL", "").strip()
+    if from_env:
+        return from_env
+    return str(app_setting("gemini_model", "") or "").strip() or DEFAULT_GEMINI_MODEL
+
+
 def get_settings() -> Settings:
-    """Read the keys from the environment. An empty or missing key means 'skip that service'."""
+    """Read the keys now (never cached here), so a key saved in Settings works at once.
+
+    api_keys looks in the environment / .env first, then Windows Credential Manager.
+    An empty key means 'skip that service'.
+    """
     return Settings(
-        gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
-        gemini_model=os.getenv("GEMINI_MODEL", "").strip(),
-        safe_browsing_key=os.getenv("SAFE_BROWSING_KEY", "").strip(),
-        vt_api_key=os.getenv("VT_API_KEY", "").strip(),
+        gemini_api_key=api_keys.get_key("gemini"),
+        gemini_model=gemini_model(),
+        safe_browsing_key=api_keys.get_key("safe_browsing"),
+        vt_api_key=api_keys.get_key("virustotal"),
     )
 
 

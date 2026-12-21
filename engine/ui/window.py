@@ -16,7 +16,7 @@ from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
-from engine import config, db, email_check, message_check
+from engine import api_keys, config, db, email_check, key_check, message_check
 from engine.download_guard import quarantine
 
 # --- Design tokens (docs/design-system.md) -----------------------------------
@@ -635,21 +635,12 @@ class AppWindow:
         )
         self._watching_label.grid(row=5, column=0, sticky="w")
 
-        self._section(page, 6, "Services")
-        settings = config.get_settings()
-        services = [
-            ("Gemini explanations", settings.gemini_enabled),
-            ("Google Safe Browsing", settings.safe_browsing_enabled),
-            ("VirusTotal file lookups", settings.virustotal_enabled),
-        ]
-        lines = [f"{name}: {'ready' if ok else 'no key in .env, skipped'}" for name, ok in services]
-        ctk.CTkLabel(
-            page, text="\n".join(lines), font=FONT_LABEL, text_color=PAPER, justify="left"
-        ).grid(row=7, column=0, sticky="w")
+        self._build_first_run_card(page)  # row 0 of this area, hidden once a key is active
+        self._build_api_keys(page, first_row=6)  # rows 6-10
         self._api_label = ctk.CTkLabel(
             page, text="Local engine: starting…", font=FONT_LABEL, text_color=PAPER
         )
-        self._api_label.grid(row=8, column=0, sticky="w", pady=(4, 0))
+        self._api_label.grid(row=11, column=0, sticky="w", pady=(4, 0))
         ctk.CTkLabel(
             page,
             text="Only a file's fingerprint (SHA-256) is sent to VirusTotal, never the file.\n"
@@ -657,11 +648,259 @@ class AppWindow:
             font=FONT_HINDI_SMALL,
             text_color=MUTED_ON_NAVY,
             justify="left",
-        ).grid(row=9, column=0, sticky="w", pady=(4, 0))
+        ).grid(row=12, column=0, sticky="w", pady=(4, 0))
 
-        self._build_pairing(page, first_row=10)
+        self._build_pairing(page, first_row=13)
 
-        self._build_protect(page, first_row=14)
+        self._build_protect(page, first_row=17)
+
+    # --- API keys (optional) -----------------------------------------------------
+    def _small_button(self, parent, text: str, command, primary: bool = False, width: int = 80):
+        """Save / Remove / Test buttons: filled for the main action, outlined otherwise."""
+        if primary:
+            colours = {"fg_color": SKY, "text_color": NAVY, "hover_color": "#B5E2FF"}
+        else:
+            colours = {
+                "fg_color": "transparent",
+                "border_width": 2,
+                "border_color": SKY,
+                "text_color": SKY,
+                "hover_color": NAVY_2,
+            }
+        return ctk.CTkButton(
+            parent, text=text, width=width, height=36, font=FONT_LABEL, command=command, **colours
+        )
+
+    def _build_first_run_card(self, page) -> None:
+        """Short "you don't need keys" card for people who start with no key at all."""
+        self._first_run_card = ctk.CTkFrame(page, fg_color=NAVY_2, corner_radius=10)
+        self._first_run_card.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        self._first_run_card.grid_columnconfigure(0, weight=1)
+        lines = [
+            (api_keys.NO_KEY_CARD_EN, FONT_LABEL, PAPER),
+            (api_keys.NO_KEY_CARD_HI, FONT_HINDI_SMALL, MUTED_ON_NAVY),
+        ]
+        for name, adds_en, adds_hi in api_keys.SERVICE_INFO.values():
+            lines.append((f"• {name}: {adds_en}", FONT_LABEL, PAPER))
+            lines.append((f"   {adds_hi}", FONT_HINDI_SMALL, MUTED_ON_NAVY))
+        for row, (text, font, colour) in enumerate(lines):
+            ctk.CTkLabel(
+                self._first_run_card,
+                text=text,
+                font=font,
+                text_color=colour,
+                justify="left",
+                anchor="w",
+                wraplength=600,
+            ).grid(row=row, column=0, sticky="w", padx=14, pady=(10 if row == 0 else 2, 2))
+        self._small_button(
+            self._first_run_card, "Got it", self._dismiss_first_run_card, primary=True
+        ).grid(row=len(lines), column=0, sticky="w", padx=14, pady=(8, 12))
+        self._refresh_first_run_card()
+
+    def _refresh_first_run_card(self) -> None:
+        """Show the card only while no key is active and it has not been dismissed."""
+        if api_keys.any_active() or config.app_setting("keys_card_dismissed", False):
+            self._first_run_card.grid_remove()
+        else:
+            self._first_run_card.grid()
+
+    def _dismiss_first_run_card(self) -> None:
+        config.save_app_setting("keys_card_dismissed", True)
+        self._refresh_first_run_card()
+
+    def _build_api_keys(self, page, first_row: int) -> None:
+        """One card per service: masked box, Save / Remove / Test, and a status line.
+
+        A saved key is shown only as "Active", never again as text. The box is emptied
+        after Save. The work is done by engine/api_keys.py (storage) and
+        engine/key_check.py (Test); this only shows it and forwards clicks.
+        """
+        self._section(page, first_row, "API keys (optional)")
+        ctk.CTkLabel(
+            page,
+            text="Keys are saved in Windows Credential Manager, never in the project folder. "
+            "A key in .env is used first.\n"
+            "Keys Windows Credential Manager में सेव होती हैं, प्रोजेक्ट फ़ोल्डर में नहीं। "
+            ".env की key पहले इस्तेमाल होती है।",
+            font=FONT_HINDI_SMALL,
+            text_color=MUTED_ON_NAVY,
+            justify="left",
+            anchor="w",
+            wraplength=600,
+        ).grid(row=first_row + 1, column=0, sticky="w")
+
+        self._key_widgets: dict[str, dict] = {}
+        for offset, (service, info) in enumerate(api_keys.SERVICE_INFO.items()):
+            name, adds_en, adds_hi = info
+            card = ctk.CTkFrame(page, fg_color=NAVY_2, corner_radius=10)  # not _card(): it packs
+            card.grid(row=first_row + 2 + offset, column=0, sticky="ew", pady=4)
+            card.grid_columnconfigure(0, weight=1)
+            ctk.CTkLabel(card, text=name, font=FONT_BODY, text_color=PAPER, anchor="w").grid(
+                row=0, column=0, columnspan=4, sticky="w", padx=14, pady=(10, 0)
+            )
+            ctk.CTkLabel(
+                card,
+                text=f"{adds_en}\n{adds_hi}",
+                font=FONT_HINDI_SMALL,
+                text_color=MUTED_ON_NAVY,
+                justify="left",
+                anchor="w",
+                wraplength=560,
+            ).grid(row=1, column=0, columnspan=4, sticky="w", padx=14)
+            entry = ctk.CTkEntry(
+                card, font=FONT_LABEL, height=36, show="•", placeholder_text="Paste a key here"
+            )
+            entry.grid(row=2, column=0, sticky="ew", padx=(14, 6), pady=6)
+            buttons = (
+                ("Save", lambda s=service: self._save_key(s), True),
+                ("Remove", lambda s=service: self._remove_key(s), False),
+                ("Test", lambda s=service: self._test_key(s), False),
+            )
+            test_button = None
+            for column, (text, command, primary) in enumerate(buttons, start=1):
+                button = self._small_button(card, text, command, primary=primary)
+                button.grid(row=2, column=column, padx=(0, 6 if column < 3 else 14))
+                if text == "Test":
+                    test_button = button
+            widgets = {"entry": entry, "test_button": test_button}
+            next_row = 3
+            if service == "gemini":
+                model_row = ctk.CTkFrame(card, fg_color="transparent")
+                model_row.grid(row=3, column=0, columnspan=4, sticky="ew", padx=14)
+                model_row.grid_columnconfigure(1, weight=1)
+                ctk.CTkLabel(model_row, text="Model:", font=FONT_LABEL, text_color=PAPER).grid(
+                    row=0, column=0, padx=(0, 8)
+                )
+                model_entry = ctk.CTkEntry(model_row, font=FONT_LABEL, height=32)
+                model_entry.insert(0, config.gemini_model())
+                model_entry.grid(row=0, column=1, sticky="ew")
+                widgets["model_entry"] = model_entry
+                next_row = 4
+            status = ctk.CTkLabel(
+                card,
+                text="",
+                font=FONT_HINDI_SMALL,
+                text_color=PAPER,
+                justify="left",
+                anchor="w",
+                wraplength=560,
+            )
+            status.grid(row=next_row, column=0, columnspan=4, sticky="w", padx=14, pady=(6, 0))
+            result = ctk.CTkLabel(
+                card,
+                text="",
+                font=FONT_HINDI_SMALL,
+                text_color=PAPER,
+                justify="left",
+                anchor="w",
+                wraplength=560,
+            )
+            result.grid(row=next_row + 1, column=0, columnspan=4, sticky="w", padx=14, pady=(0, 10))
+            widgets["status"] = status
+            widgets["result"] = result
+            self._key_widgets[service] = widgets
+        self._refresh_key_status()
+
+    def _refresh_key_status(self) -> None:
+        """Re-read where each key comes from, and show or hide the first-run card."""
+        for service, widgets in self._key_widgets.items():
+            en, hi = api_keys.describe(service)
+            active = api_keys.key_source(service) != "none"
+            widgets["status"].configure(
+                text=f"{en}\n{hi}", text_color=SAFE if active else MUTED_ON_NAVY
+            )
+        self._refresh_first_run_card()
+
+    def _key_message(self, service: str, en: str, hi: str, good: bool | None = None) -> None:
+        colour = PAPER if good is None else (SAFE if good else DANGER)
+        self._key_widgets[service]["result"].configure(text=f"{en}\n{hi}", text_color=colour)
+
+    def _save_key(self, service: str) -> None:
+        widgets = self._key_widgets[service]
+        saved_something = False
+        if service == "gemini":
+            model = widgets["model_entry"].get().strip()
+            if model != config.gemini_model():  # only write when it was changed
+                config.save_app_setting("gemini_model", model)
+                saved_something = True
+        typed = widgets["entry"].get().strip()
+        if typed:
+            problem = api_keys.save_key(service, typed)
+            if problem:
+                self._key_message(service, *problem, good=False)
+                return
+            widgets["entry"].delete(0, tkinter.END)  # the key is never kept on screen
+            saved_something = True
+        if saved_something:
+            self._key_message(
+                service,
+                "Saved. It is used from the next check, no restart needed.",
+                "सेव हो गया। अगली जाँच से इस्तेमाल होगा, रीस्टार्ट की ज़रूरत नहीं।",
+                good=True,
+            )
+        else:
+            self._key_message(service, "Nothing new to save.", "सेव करने के लिए कुछ नया नहीं है।")
+        self._refresh_key_status()
+
+    def _remove_key(self, service: str) -> None:
+        source = api_keys.key_source(service)
+        if source == "none":
+            self._key_message(service, "No key is saved.", "कोई key सेव नहीं है।")
+            return
+        if source == "env":
+            self._key_message(
+                service,
+                "This key comes from .env or the environment. Delete it there to remove it.",
+                "यह key .env या एनवायरनमेंट से आ रही है। हटाने के लिए उसे वहाँ से मिटाएँ।",
+            )
+            return
+        name = api_keys.SERVICE_INFO[service][0]
+        if not messagebox.askyesno(
+            "PhishSecure",
+            f"Remove the saved {name} key from this PC?\n\nइस PC से सेव की हुई {name} key हटाएँ?",
+            parent=self.root,
+        ):
+            return
+        still_active = api_keys.remove_key(service)
+        if still_active:
+            self._key_message(
+                service,
+                "Saved key removed. A key from .env is still in use.",
+                "सेव की हुई key हट गई। .env की key अब भी इस्तेमाल हो रही है।",
+            )
+        else:
+            self._key_message(service, "Key removed.", "Key हटा दी गई।", good=True)
+        self._refresh_key_status()
+
+    def _test_key(self, service: str) -> None:
+        """Test the typed key, or the active one if the box is empty. Runs off the Tk thread."""
+        widgets = self._key_widgets[service]
+        key = widgets["entry"].get().strip() or api_keys.get_key(service)
+        problem = api_keys.check_value(key) if key else None
+        if not key:
+            self._key_message(
+                service, "Paste a key (or save one) first.", "पहले key पेस्ट करें या सेव करें।"
+            )
+            return
+        if problem:
+            self._key_message(service, *problem, good=False)
+            return
+        model = ""
+        if service == "gemini":
+            model = widgets["model_entry"].get().strip() or config.gemini_model()
+        widgets["test_button"].configure(state="disabled")
+        self._key_message(service, "Testing…", "जाँच हो रही है…")
+
+        def show(outcome) -> None:
+            widgets["test_button"].configure(state="normal")
+            if isinstance(outcome, Exception):  # key_check never raises, but be safe
+                self._key_message(service, "The test could not run.", "जाँच नहीं हो सकी।", good=False)
+                return
+            ok, en, hi = outcome
+            self._key_message(service, en, hi, good=ok)
+
+        self.app.run_in_background(lambda: key_check.run_test(service, key, model), show)
 
     # --- "Protect my whole PC" ----------------------------------------------------
     def _build_protect(self, page, first_row: int) -> None:

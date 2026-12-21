@@ -9,6 +9,8 @@ __pycache__/
 # data and models (large)
 ml/data/
 *.joblib
+# ...except the small (155 KB) trained model, so a fresh clone has Layer 3 working
+!ml/model.joblib
 # runtime data and samples
 quarantine/
 *.quarantined

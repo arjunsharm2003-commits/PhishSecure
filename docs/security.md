@@ -24,8 +24,12 @@ There are no user accounts. The trust boundary is the **local API**:
 
 ## Secrets & environment variables
 
-- Keys live in `.env` (`GEMINI_API_KEY`, `GEMINI_MODEL`, `SAFE_BROWSING_KEY`, `VT_API_KEY`), loaded with python-dotenv.
-- `.env`, `ml/data/`, `*.joblib` over 50 MB, `%LOCALAPPDATA%` data and any quarantine samples are in `.gitignore`.
+- Every user brings their own keys, and every key is optional. Lookup order (`engine/api_keys.py`): environment / `.env` (`GEMINI_API_KEY`, `SAFE_BROWSING_KEY`, `VT_API_KEY`, loaded with python-dotenv; an empty value counts as not set), then **Windows Credential Manager** (service name `PhishSecure`, through `keyring`) for keys saved in Settings → API keys.
+- Keys saved in Settings go only to Credential Manager: never the project folder, `config.json`, logs, History or `os.environ` (so child processes can't inherit them). A Credential Manager failure means "no key", never a crash. Only the error type is ever logged.
+- The Settings **Test** buttons send the key plus a public harmless value (the word "OK", `example.com`, the SHA-256 of the public EICAR file) to the same service the key belongs to, only when the user clicks. No user data is sent.
+- `GEMINI_MODEL` is not a secret: it may also be set in Settings (stored in `config.json` as `gemini_model`).
+- `.env` (and `.env.*` except `.env.example`), `ml/data/`, `*.joblib` (except the 155 KB `ml/model.joblib`, committed so a fresh clone works; a joblib file is a pickle, so only load models from a repo you trust), `*.pem`, `%LOCALAPPDATA%` data and any quarantine samples are in `.gitignore`.
+- Tests never touch the real Credential Manager or `.env` (`tests/conftest.py`).
 - **Never** hard-code a key, print a key, log a key, or send a key to the extension.
 - The API token is not a key in `.env`; it's generated per install.
 

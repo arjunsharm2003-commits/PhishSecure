@@ -25,8 +25,9 @@
 | File type | filetype (magic bytes) | Never trust the extension alone. |
 | Signatures | PowerShell `Get-AuthenticodeSignature` via subprocess, fixed arguments | Programs only. |
 | Email parsing | stdlib `email` (policy=default) | |
-| LLM | google-genai | Model name from `GEMINI_MODEL` in `.env` (the current Flash model in AI Studio). |
-| Config | python-dotenv | Keys from `.env`. |
+| LLM | google-genai | Model name: `GEMINI_MODEL` env, else the Settings box (`config.json`), else `gemini-3.5-flash-lite` (`config.DEFAULT_GEMINI_MODEL`). |
+| Config | python-dotenv | Keys from `.env` / the environment first. |
+| Key storage | keyring (Windows Credential Manager) | Keys saved in Settings → API keys. Pure Python, lazily imported. `engine/api_keys.py`. |
 
 ### Threading model (important on Windows)
 
@@ -58,7 +59,7 @@
 
 ## External services
 
-| Service | Key (`.env`) | Limits / notes |
+| Service | Key (`.env` or Settings → API keys) | Limits / notes |
 |---|---|---|
 | Gemini API | `GEMINI_API_KEY`, `GEMINI_MODEL` | Free tier. Send reasons + domain only. Cache per domain. |
 | Google Safe Browsing v4 | `SAFE_BROWSING_KEY` | Free |
