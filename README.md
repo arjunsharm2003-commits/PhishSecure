@@ -4,6 +4,8 @@ PhishSecure protects Indian internet users from fake bank websites, scam message
 
 ![Project Screenshot](report/screenshots/chrome_warning.png)
 
+![Project Screenshot](report/screenshots/app_history.png)
+
 It has two parts:
 
 - **PhishSecure Desktop** (`engine/`): a Windows tray app that runs the scanning engine, a local API on `127.0.0.1:8000`, the download guard and quarantine.
