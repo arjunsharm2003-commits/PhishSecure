@@ -20,3 +20,8 @@ quarantine/
 .claude/settings.local.json
 # signing keys (the extension private key lives in %LOCALAPPDATA%\PhishSecure)
 *.pem
+
+# report outputs: publish only the University PDF
+report/*.docx
+report/PhishSecure_Report_Arjun_Sharma.pdf
+report/PhishSecure_Report_Varishtha_Joshi.pdf

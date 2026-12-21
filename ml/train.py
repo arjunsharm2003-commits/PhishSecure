@@ -192,30 +192,43 @@ def bias_scores(model) -> dict:
     return {url: round(float(p) * 100, 1) for url, p in zip(BIAS_CHECK_URLS, probs, strict=True)}
 
 
+def augment(urls: pd.Series, labels: np.ndarray, seed_rng: random.Random) -> pd.Series:
+    """Augmented copy: legitimate URLs get paths/subdomains, phishing URLs unchanged."""
+    return pd.Series(
+        [augment_legit(u, seed_rng) if lab == 0 else u for u, lab in zip(urls, labels, strict=True)]
+    )
+
+
+def load_split():
+    """Read PhiUSIIL (URL + label only) and make the 80/20 stratified split (seed 42).
+
+    Shared with ml/report_plots.py so the report graphs use exactly the same split.
+    Returns (df, urls_all, y_all, url_train, url_test, y_train, y_test).
+    """
+    df = pd.read_csv(DATA_FILE, usecols=["URL", "label"], encoding="utf-8-sig")
+    df = df.dropna().drop_duplicates(subset="URL")
+    y_all = (1 - df["label"].to_numpy()).astype(int)  # flip: 1 = phishing
+    urls_all = df["URL"].astype(str)
+    url_train, url_test, y_train, y_test = train_test_split(
+        urls_all, y_all, test_size=0.20, stratify=y_all, random_state=SEED
+    )
+    return (
+        df,
+        urls_all,
+        y_all,
+        url_train.reset_index(drop=True),
+        url_test.reset_index(drop=True),
+        y_train,
+        y_test,
+    )
+
+
 def main() -> None:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
 
     print("Reading URL + label columns ...")
-    df = pd.read_csv(DATA_FILE, usecols=["URL", "label"], encoding="utf-8-sig")
-    df = df.dropna().drop_duplicates(subset="URL")
-    y_all = (1 - df["label"].to_numpy()).astype(int)  # flip: 1 = phishing
-    urls_all = df["URL"].astype(str)
-
-    url_train, url_test, y_train, y_test = train_test_split(
-        urls_all, y_all, test_size=0.20, stratify=y_all, random_state=SEED
-    )
-    url_train = url_train.reset_index(drop=True)
-    url_test = url_test.reset_index(drop=True)
-
-    # Augmented copies: legitimate URLs get paths/subdomains, phishing URLs unchanged.
-    def augment(urls: pd.Series, labels: np.ndarray, seed_rng: random.Random) -> pd.Series:
-        return pd.Series(
-            [
-                augment_legit(u, seed_rng) if lab == 0 else u
-                for u, lab in zip(urls, labels, strict=True)
-            ]
-        )
+    df, urls_all, y_all, url_train, url_test, y_train, y_test = load_split()
 
     url_train_aug = augment(url_train, y_train, rng)
     url_test_aug = augment(url_test, y_test, random.Random(SEED + 1))

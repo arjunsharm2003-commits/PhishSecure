@@ -33,3 +33,7 @@ filetype==1.2.0
 # Development
 pytest==9.2.0
 ruff==0.17.6
+
+# Report (report/build_report.py). Both import fine under Windows App Control (tested 2026-12-10).
+python-docx==1.2.0
+lxml==6.2.1
