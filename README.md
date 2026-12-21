@@ -183,6 +183,13 @@ Results for the report: `ml/results/` (model metrics and plots, `test_urls_resul
 - `tools/`: demo server, icon maker
 - `docs/`: PRD, tech stack, design system, security, benchmarks, progress
 
+## How I built it
+
+I designed PhishSecure myself: I wrote the specifications first (`docs/PRD.md`, `docs/tech-stack.md`, `docs/security.md`, `docs/design-system.md`) and chose the architecture, the 7 detection layers and the scoring.
+I built it in seven phases, using an AI coding assistant (Claude Code) to help implement each phase from my specifications, under project rules in `CLAUDE.md` and `AGENTS.md` (for example: never read `.env`, and ask before changing security code).
+I reviewed, tested and committed every phase myself (248 automated tests), and found and fixed real issues during testing, such as a path bias in the training dataset and an ML-only false positive.
+Submitted as a two-member major project at JECRC University; I designed, developed and tested the software.
+
 ## License
 
-MIT License. Copyright (c) 2026 Arjun Sharma and Varishtha Joshi. See [`LICENSE`](LICENSE).
+MIT License. Copyright (c) 2026 Arjun Sharma. See [`LICENSE`](LICENSE).
